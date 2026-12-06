@@ -1,7 +1,7 @@
 // Node test, Kn33-box phase 2: knee positions on the TRUE knee (js/posefit.js + js/posemath.js). Reads knee.glb, so it needs
 // `cd tools/parts && npm install` first. Run: node tests/pose.test.mjs
 import { readKnee } from '../tools/parts/kneeglb.mjs';
-import { buildPoseModel, solvePose, vertexNormals, pickNormals, poseParams, useShaft, shaftDir } from '../js/posefit.js';
+import { buildPoseModel, solvePose, vertexNormals, pickNormals, poseParams, useShaft, shaftDir, useTable } from '../js/posefit.js';
 import { lineWeights, blendLine, apply4 } from '../js/kneemath.js';
 
 let fails = 0;
@@ -18,6 +18,7 @@ ok(cm.r > 0.017 && cm.r < 0.025 && cl.r > 0.017 && cl.r < 0.025 && cm.rmsMM < 0.
   `flexion-facet circles: medial ${(cm.r * 1000).toFixed(1)} mm (fit ${cm.rmsMM.toFixed(2)}), lateral ${(cl.r * 1000).toFixed(1)} mm (fit ${cl.rmsMM.toFixed(2)})`);
 useShaft(m, shaftDir(tib, n.mriFlexionDeg, n.femurCoronalDeg));
 ok(Math.abs(m.restFlex - n.mriFlexionDeg) < 1.5, `rest flexion from the femoral shaft ${m.restFlex.toFixed(1)}° (MRI ${n.mriFlexionDeg}°)`);
+useTable(false);   // posemath's own positions (no motion table: tests/motion.test.mjs checks the table)
 const cfg = { valgusMM: 4, varusMM: 4, valgusFlexDeg: 25 }, R = {};
 for (const id of ['flex90', 'valgus', 'fig4']) R[id] = solvePose(m, poseParams(id, cfg, m.restFlex));
 const g = R.flex90.gapMM;

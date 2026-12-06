@@ -5,16 +5,95 @@
 //   condyles, the flexion facets). In extension those face backwards, so we hand it normals that mark only the outer
 //   posterior condyle surface: it then fits its circles there (only used to choose the points; no point is moved).
 // - vertexNormals: smooth normals of a mesh (flat arrays), as three.js computeVertexNormals.
+// - Phase 2b: with models/knee/motion.json loaded (m.motion, set in js/main.js), solvePose takes the femur from oks003's
+//   own robot motion (js/kneemotion.js) at ANY flexion 0–90°, and `open` is a valgus / varus STRESS (+1 = the full valgus
+//   laxity, −1 = the full varus laxity of this knee at that flexion). The patella is solved as in posemath (tendon length
+//   kept, seated in the trochlea). Without the table: posemath's own maths (flexion about the condyle axis, mm opening).
 // js/kneepose.js imports from here instead of ./posemath.js (that is the only change to it).
 export * from './posemath.js';
-import { dir4, rotLine } from './posemath.js';
+import { dir4, rotLine, mul4, apply4, shift4, gaps, solvePose as solveFlexAxis, PAT_RATIO, buildPoseModel as buildBase } from './posemath.js';
+import { stressedAt } from './kneemotion.js';
 
-/** Target of a position for a knee whose rest pose is extension: { flex (°), open (mm, + = medial opens), turn (0..1) }. */
-export function poseParams(id, cfg, restFlex) {
-  if (id === 'ext') return { flex: restFlex, open: 0, turn: 0 };   // the MRI pose, exactly
-  if (id === 'valgus') return { flex: cfg.valgusFlexDeg, open: cfg.valgusMM, turn: 0 };
-  if (id === 'fig4') return { flex: 90, open: -cfg.varusMM, turn: 1 };
-  return { flex: 90, open: 0, turn: 0 };                            // flex90
+const DEG = Math.PI / 180;
+export const POSE_NAMES = { flex90: 'Flexion', ext: 'Full extension (0°)', valgus: 'Valgus stress (opens medial)', fig4: 'Figure-of-4 (varus, opens lateral)' };
+export const POSE_SHORT = { flex90: 'Flexion', ext: 'Extension', valgus: 'Valgus', fig4: 'Figure-of-4' };
+
+let TABLE = true;
+/** js/main.js: is the motion table loaded (stress positions) or not (posemath's mm positions)? */
+export function useTable(on) { TABLE = !!on; }
+/** Target of a position: { flex (°), open, turn (0..1) }. With the motion table open = stress (−1..1), else mm. */
+export function poseParams(id, cfg, restFlex, table = TABLE) {
+  const flex = Number.isFinite(cfg.flexDeg) ? cfg.flexDeg : 90, st = (Number.isFinite(cfg.stressPct) ? cfg.stressPct : 100) / 100;
+  if (id === 'ext') return { flex: table ? 0 : restFlex, open: 0, turn: 0 };   // table: the robot's 0°; else the MRI pose
+  if (id === 'valgus') return { flex: cfg.valgusFlexDeg, open: table ? st : cfg.valgusMM, turn: 0 };
+  if (id === 'fig4') return { flex: 90, open: table ? -st : -cfg.varusMM, turn: 1 };
+  return { flex, open: 0, turn: 0 };                                // Flexion: the slider / left stick angle
+}
+
+/** posemath's model + a denser patellar cartilage sample (every 2nd vertex) for seating the patella on the trochlea:
+ *  posemath's 300 points missed the deepest spot by ~0.5 mm on this patella. */
+export function buildPoseModel(inp) {
+  const m = buildBase(inp);
+  if (m.pat && inp.patCartV && inp.patCartV.length) {
+    const V = inp.patCartV, PSd = [];
+    for (let i = 0; i < V.length; i += 6) PSd.push([V[i], V[i + 1], V[i + 2]]);
+    m.pat.PSd = PSd; m.pat.g0d = Math.min(...PSd.map(p => m.femDist(p[0], p[1], p[2])));
+  }
+  return m;
+}
+
+/** Patella pose for femur pose F (posemath's step 3, copied: its helpers are private there). guess = start turn (rad). */
+function patellaFor(m, F, guess) {
+  const { T, P0, Lt, rho } = m.pat;
+  const len = a => Math.hypot(a[0], a[1], a[2]);
+  const rel = (phi, r) => mul4(rotLine(m.axis.p, m.axis.d, phi), shift4([rho[0] * r, rho[1] * r, rho[2] * r]));
+  const PS = m.pat.PSd || m.pat.PS, g0 = m.pat.PSd ? m.pat.g0d : m.pat.g0;
+  const gap = (phi, r) => { const M = rel(phi, r); let g = Infinity; for (const p of PS) { const q = apply4(M, p); g = Math.min(g, m.femDist(q[0], q[1], q[2])); } return g; };
+  const f = (phi, r) => { const q = apply4(mul4(F, rel(phi, r)), P0); return len([q[0] - T[0], q[1] - T[1], q[2] - T[2]]) - Lt; };
+  const rootPhi = r => {   // tendon length kept: the root of f nearest the guess (2° scan ±120°, then bisection)
+    let best = null;
+    for (let k = -60; k < 60; k++) {
+      const a = guess + k * 2 * DEG, b = a + 2 * DEG, fa = f(a, r), fb = f(b, r);
+      if (!(fa === 0 || fa * fb < 0)) continue;
+      let lo = a, hi = b, flo = fa;
+      for (let it = 0; it < 30; it++) { const mid = (lo + hi) / 2, fm = f(mid, r); if (flo * fm <= 0) hi = mid; else { lo = mid; flo = fm; } }
+      const root = (lo + hi) / 2;
+      if (best === null || Math.abs(root - guess) < Math.abs(best - guess)) best = root;
+    }
+    return best;
+  };
+  // radial shift r so the patella sits on the trochlea with the MRI's gap (secant; the tendon turn is solved inside). Kn33-box:
+  // starts from the last shift (m.patR) and halves a step that leaves the tendon without a solution (posemath gave up there).
+  const G = r => { const ph = rootPhi(r); return { ph, g: ph === null ? NaN : gap(ph, r) - g0 }; };
+  let r0 = Number.isFinite(m.patR) ? m.patR : 0, A = G(r0);
+  if (A.ph === null && r0 !== 0) { r0 = 0; A = G(0); }
+  let phi = A.ph === null ? guess : A.ph, r = r0;
+  if (A.ph !== null && Math.abs(A.g) > 2e-5) {
+    let r1 = r0 - A.g, B = G(r1);
+    for (let it = 0; it < 16; it++) {
+      if (B.ph === null) { r1 = (r0 + r1) / 2; B = G(r1); continue; }   // too far: no tendon solution there, half the step
+      if (Math.abs(B.g) <= 2e-5 || B.g === A.g) break;
+      const r2 = r1 - B.g * (r1 - r0) / (B.g - A.g);
+      r0 = r1; A = B; r1 = r2; B = G(r1);
+    }
+    if (B.ph !== null) { phi = B.ph; r = r1; }
+  }
+  if (A.ph !== null) m.patR = r;
+  return { P: mul4(F, rel(phi, r)), phi, phiDeg: phi / DEG, tendonErrMM: f(phi, r) * 1000, patShiftMM: r * 1000 };
+}
+
+/**
+ * Femur + patella for parameters { flex (°), open }. With m.motion: the femur from the robot motion table (+ valgus / varus
+ * stress), the patella by the tendon; else posemath's solvePose. Returns posemath's fields (F, P, flexDeg, gapMM, openMM, phi,
+ * phiDeg, tendonErrMM, patShiftMM) + rotDeg (tibial rotation, + = internal, vs 0°) and laxDeg (+ valgus, − varus).
+ */
+export function solvePose(m, prm, { fast = false, prevPhi = null } = {}) {
+  if (!m.motion) return solveFlexAxis(m, prm, { fast, prevPhi });
+  const r = stressedAt(m.motion, prm.flex, prm.open), g = gaps(m.tibDistCart ? { ...m, tibDist: m.tibDistCart } : m, r.F, fast ? m.Sfast : m.S);
+  const out = { F: r.F, P: r.F, flexDeg: r.flex, rotDeg: r.rotDeg, laxDeg: r.laxDeg, gapMM: { med: g.med * 1000, lat: g.lat * 1000 },
+    openMM: (g.med - g.lat) * 1000, phi: 0, phiDeg: 0, tendonErrMM: 0, patShiftMM: 0 };
+  if (m.pat) Object.assign(out, patellaFor(m, r.F, prevPhi === null ? -PAT_RATIO * m.sgn * (prm.flex - m.restFlex) * DEG : prevPhi));
+  return out;
 }
 
 /** Smooth vertex normals (unit, flat x,y,z array) of an indexed mesh. */

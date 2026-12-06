@@ -29,6 +29,7 @@ const PARTS = {
   patella: ['PTB_EMK_01', 10000], patellar_cartilage: ['PTC_EMK_01', 8000],
   meniscus_m: ['MNS-M_EMK_03', 7000], meniscus_l: ['MNS-L_EMK_03', 7000],
   acl: ['ACL_EMK_03', 2400], pcl: ['PCL_EMK_02', 2400], patellar_tendon: ['PTL_EMK_02', 4000],
+  mcl: ['MCL_EMK_01', 3000], lcl: ['LCL_EMK_02', 1500],   // phase 2b: collateral ligaments (fixed on their footprints)
 };
 // SDF fields (hard surfaces that stop an instrument). Each moves with its bone later (phase 2 positions).
 const FIELDS = { femur: ['femur', 'femoral_cartilage'], tibia: ['tibia', 'tibial_cartilage_m', 'tibial_cartilage_l'],
@@ -198,6 +199,8 @@ const man = {
   side: 'right (mirrored from the left oks003; the app mirrors it back for a left knee)',
   frame: 'metres; origin = joint centre (middle of the two tibial plateau centres); +x medial, +y up the tibia, +z front; MRI pose = rest pose',
   tibia: { J: [0, 0, 0], e2: [1, 0, 0], u: [0, 1, 0], e1: [0, 0, 1] },
+  // MRI (mm, left knee) -> app: mirror x, then p_app = [X·(p−J), Y·(p−J), Z·(p−J)] / 1000 (tools/motion uses it)
+  mriFrame: { mirrorX: true, J: J.map(v => +v.toFixed(6)), X: X.map(v => +v.toFixed(9)), Y: Y.map(v => +v.toFixed(9)), Z: Z.map(v => +v.toFixed(9)) },
   portalsMM: portals, portalRule: PORTAL, numbers, tris, openEdges: closed,
   glb: { file: 'knee.glb', bytes: glb.length, parts: Object.keys(PARTS) },
   sdf: { file: 'knee_sdf.bin', bytes: gz.length, fields: fields.map(f => ({ key: f.key, parts: f.parts })),

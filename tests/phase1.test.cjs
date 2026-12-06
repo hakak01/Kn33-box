@@ -30,7 +30,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   // ---- knee files
   const k = await page.evaluate(() => ({ parts: Object.keys(__app.knee.parts).length, n: __app.knee.man.numbers, fields: Object.keys(__app.knee.sdf.fields),
     portals: __app.settings.box.portals, txt: document.getElementById('numbers').textContent, vis: __app.knee.group.visible }));
-  ok(k.parts === 12 && k.vis, `12 knee parts loaded and shown (desktop)`);
+  ok(k.parts === 14 && k.vis, `14 knee parts loaded and shown (desktop)`);
   ok(['femur', 'tibia', 'patella', 'menisci'].every(f => k.fields.includes(f)), 'SDF fields femur, tibia, patella, menisci');
   ok(/AL–AM \d/.test(k.txt) && /MRI flexion/.test(k.txt), 'web page shows the knee numbers');
   ok(Math.abs(Math.hypot(...k.portals.al.map((x, i) => x - k.portals.am[i])) - k.n.alAmMM) < 0.2, `settings.box.portals = the knee's portals (AL–AM ${k.n.alAmMM} mm)`);

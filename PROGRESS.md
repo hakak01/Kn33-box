@@ -1,19 +1,19 @@
 # PROGRESS (short; older notes go to docs/archive.md)
 
-## Phase 2 — v2.0 (6 Dec 2026)
-Works (headless Quest emulator; not yet on the real headset):
-- Scope: 30° lens at the rod tip, light post on the right stick, picture on a virtual OR monitor (wet tissue look,
-  auto-exposure, saline). Lens never enters bone. Monitor: left grip on it = move; "Monitor here"; saved next to the box.
-- Contact stop: the drawn rod stops on bone / cartilage / menisci; buzz, red picture edge, "CARTILAGE HIT" after 3 mm push.
-- 4 positions (Position page, or LEFT stick press): 90°, extension, valgus, figure-of-4 on AL+AM / TOP+TOP-AM / LOW+AL.
-  INTERIM motion (a hinge about the posterior-condyle axis); the user asked for oks003's robot data instead (phase 2b).
-- Left knee: mirror image on all 3 hole pairs. Tests: knee, box, track, sdf, calibmath, phase1, phase2: all pass.
+## Phase 2b — v2.1 (6 Dec 2026): knee motion from oks003's own robot data
+Works (Node tests + headless Quest emulator; not yet on the real headset):
+- Phase 2 (scope, OR monitor, contact stop, positions, left-knee mirror) as in v2.0.
+- Femur moves along the robot's passive flexion path (registered to the MRI with the fiducial spheres; contact adjusted
+  per 5° row: height + tilt ≤ 1°): both compartments touch at every angle (overlap ≤ 0.15 mm). Any angle 0–90°.
+- Position page: Flexion (0/30/60/90, ±5°, LEFT stick up / down), Extension (robot 0°), Valgus stress, Figure-of-4 (laxity
+  from the robot laxity envelope). Patella follows (tendon length kept, on the trochlea). Menisci slide back (Vedi 1999)
+  and stay out of the femur. ACL, PCL, MCL (new), LCL (new) stay on their footprints, sag when slack.
+- Tests: knee, box, track, sdf, calibmath, pose, motion (new), phase1, phase2: all pass. docs/motion-report.md = the
+  numbers every 5° / 10°.
 
-Next: Phase 2b (SPEC.md) — joint_mechanics-oks003.zip (login, 266 MB, slow) or, if the user agrees, the public oks003
-summary plots (SVN oks/DataSummary) with the coordinate system placed on the MRI bones from landmarks (less exact).
-Then Phase 3 (soft tissue, probe, drill, tour).
+Next: Phase 3 (soft tissue, probe, drill, tour). Optional: laxity runs (006, 008/009, 012, 014) for measured laxity.
 
 Try on the headset:
-1. Box page: Use saved box (or calibrate). 2. Scope page: picture on the monitor? Turn the right stick: the view sweeps.
-3. Left grip with the laser on the monitor: move it. 4. Push the rod onto the condyle: it stops, red edge, buzz.
-5. Position page: tap the 4 positions (or press the left stick). Holes TOP-AM / LOW: add them on the Box page.
+1. Box page: Use saved box. 2. Position page: tap Flexion, then push the LEFT stick up / down: the knee bends 0–90°.
+3. Tap 0° / 30° / 60° / 90°, Valgus, Figure-of-4: the femur, patella and menisci move; look in the scope on the monitor.
+4. Watch the panel line: tibial rotation, ligament lengths ("slack" = sagging).

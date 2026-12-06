@@ -21,14 +21,17 @@ import { Scope, postClock } from './scope.js';
 import { KneeParts } from './kneeparts.js';
 import { Contact } from './contact.js';
 import { KneePose } from './kneepose.js';
-import { useShaft, shaftDir } from './posefit.js';
+import { useShaft, shaftDir, poseParams, useTable } from './posefit.js';
 
-export const APP_VERSION = '2.0';
+export const APP_VERSION = '2.1';
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; };
 S.load();
 S.settings.box.on = true;                      // box mode is the only mode here
 S.settings.box.pose.level = false;             // this knee keeps its own MRI contact (LEVEL was for a lifted Sawbones condyle)
+{ const pc = S.settings.box.pose;                // phase 2b: Flexion position angle (slider / left stick), valgus / varus stress
+  if (!Number.isFinite(pc.flexDeg)) pc.flexDeg = 90;
+  if (!Number.isFinite(pc.stressPct)) pc.stressPct = 100; }
 
 // ---------- renderer, scene, desktop view ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -100,7 +103,25 @@ const kneePose = new KneePose(parts);
 function poseModel() {
   if (kneePose.model || kneePose.err || !kneePose.canPose()) return;
   const m = kneePose.build(), n = knee.man.numbers;
-  if (m) useShaft(m, shaftDir(knee.man.tibia, n.mriFlexionDeg, n.femurCoronalDeg));
+  if (!m) return;
+  useShaft(m, shaftDir(knee.man.tibia, n.mriFlexionDeg, n.femurCoronalDeg));
+  m.motion = knee.motion;                        // phase 2b: oks003 robot motion table (js/kneemotion.js), or null
+  m.tibDistCart = (x, y, z) => knee.sdf.fields.tibia.dist(x, y, z);   // compartment gaps: cartilage to cartilage
+  useTable(!!knee.motion);
+  kneePose.cur = null;                           // solve again with the table
+}
+/** Left thumbstick up / down = flexion 0–90° (Flexion position; 45°/s at full tilt). Saved when let go. */
+let stickFlex = false;
+function stickFlexion(dt) {
+  const s = xr.left && xr.left.source, gp = s && s.gamepad, y = gp && gp.axes.length > 3 ? gp.axes[3] || 0 : 0;
+  const pc = S.settings.box.pose, m = kneePose.model;
+  if (Math.abs(y) > 0.2 && m && kneePose.canPose()) {
+    if (pc.id !== 'flex90') { kneePose.set('flex90'); return; }
+    if (kneePose.moving()) return;
+    pc.flexDeg = Math.min(90, Math.max(0, pc.flexDeg - y * 45 * dt));   // stick up (y < 0) = more flexion
+    const prm = poseParams('flex90', pc, m.restFlex);
+    kneePose.cur = prm; kneePose.solve(prm, true); stickFlex = true;   // straight there (no 1 s animation)
+  } else if (stickFlex) { stickFlex = false; if (kneePose.cur) kneePose.solve(kneePose.cur, false); S.changed(); }
 }
 
 // ---------- panel ----------
@@ -284,6 +305,7 @@ renderer.setAnimationLoop(time => {
     calib.update(t);                             // records the raw grip while a rod calibration step runs
     box.updateAnchor(renderer.xr.getFrame(), renderer.xr.getReferenceSpace());
     poseModel();
+    stickFlexion(dt);                            // left stick up / down = flexion
     kneePose.update(t);                          // knee position (femur + patella), animated ~1 s
     knee.apply(box.kneeT(), S.settings.kneeLook); // knee in the box (null until the box is calibrated)
     if (knee.place) kneeToScan.copy(knee.group.matrix).invert();

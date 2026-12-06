@@ -23,34 +23,37 @@ Save tokens: read only what you need. Plan + per-phase details: SPEC.md (read on
   APP_VERSION in js/main.js, push (branch + main), then tell the user to /clear.
 
 ## Knee = TRUE anatomy (no fit, no warp, no reshaping)
-Open Knee(s) oks003 (left, female, 25 y). tools/atlas/fetch.sh downloads the 12 STLs (not committed; needs simtk.org in the
-environment's network). `cd tools/parts && npm install && node trueknee.mjs` (~2 min) -> models/knee/knee.glb (Draco,
-134,800 triangles, 12 parts), knee_sdf.bin (gzip KSDF: femur, tibia, patella, menisci), manifest.json (frame, tibia, portalsMM,
-numbers, tris). Mirrored to a RIGHT knee; knee frame: origin J = middle of the two tibial plateau centres, +x medial, +y up the
+Open Knee(s) oks003 (left, female, 25 y). tools/atlas/fetch.sh downloads the 14 STLs + 6 MRI marker spheres (not committed;
+needs simtk.org in the environment's network). `cd tools/parts && npm install && node trueknee.mjs` (~2 min) ->
+models/knee/knee.glb (Draco, 139,300 triangles, 14 parts incl. MCL, LCL), knee_sdf.bin (gzip KSDF: femur, tibia, patella,
+menisci), manifest.json (frame, tibia, mriFrame, portalsMM, numbers, tris). Motion: tools/motion/oksmotion.py (Python,
+needs the user's joint_mechanics run files) -> models/knee/motion.json + docs/motion-report.md (SPEC phase 2b). Mirrored to a RIGHT knee; knee frame: origin J = middle of the two tibial plateau centres, +x medial, +y up the
 tibial shaft axis, +z front. MRI pose = rest pose (MRI flexion 0.7°). Portals (mm): AL -7.8/11.5/60.2, AM 27.1/8.6/58.2,
 AL–AM 35.1 mm. LEFT knee = same mesh through a mirror: js/kneemath.js mirrorPlace (det −1; three.js flips culling itself).
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, Knee side, Export/Import, knee numbers, debug box.
 - js/main.js: renderer, desktop orbit view, XR, rod mount, calibration, box mode, knee placement, scope + OR monitor (saved
-  in the box frame, left grip moves it), contact, knee positions (left stick = next), frame loop. box.kneeT wrapped: left
-  side -> mirrorPlace. window.__app for tests.
-- js/menu.js: panel pages Rod, Box, Scope (lens, post, monitor, contact stop), Position (4 positions), Knee (side, look).
-- js/knee.js: loads models/knee, apply(place, look), setPose(F, P) (femur / patella matrices; ACL, PCL, tendon stretch),
-  hardDist / menDist (room point).
+  in the box frame, left grip moves it), contact, knee positions (left stick press = next, up / down = flexion), frame
+  loop. box.kneeT wrapped: left side -> mirrorPlace. window.__app for tests.
+- js/menu.js: panel pages Rod, Box, Scope (lens, post, monitor, contact stop), Position (Flexion 0–90°, Extension, Valgus
+  stress, Figure-of-4), Knee (side, look).
+- js/knee.js: loads models/knee (+ motion.json), apply(place, look), setPose(F, P, settle) (femur / patella matrices;
+  ACL, PCL, MCL, LCL follow + sag; tendon; menisci slide), hardDist / menDist / menField.
+- js/kneemotion.js (plain): motion table blend (motionAt, laxityAt, stressedAt).
 - js/kneeparts.js: adapter = the Kn33-arthos "parts" interface for this knee (scope copy, sdf + 'bones', cartilage BVH,
   kneepose inputs, soft stub). js/posefit.js (plain): posemath for a knee at rest in extension (poseParams, pickNormals,
-  useShaft); kneepose.js imports it. js/kneemath.js (plain): mirrorPlace, det3, toKnee, lineWeights, blendLine.
+  useShaft) + solvePose from the motion table (m.motion) with the patella solver; kneepose.js imports it. js/kneemath.js (plain): mirrorPlace, det3, toKnee, lineWeights, blendLine.
 - Copied (CREDITS.md): xr, panel, settings, track, oneeuro, trackguard, calibmath, calibration, rod, boxmath, boxmode,
   posemath, sdf, regmath, debug, scope, optics, look, contact, contactmath, kneepose; tools/parts stl, close, sdfbuild.
   boxmode / contact get probe: null and a hidden probeMount until phase 3.
-- Phase 2b (SPEC.md): knee motion from oks003 robot data, needs joint_mechanics-oks003.zip from the user (login file).
 
 ## Testing
 - Node: `node tests/knee.test.mjs`, `node tests/box.test.mjs`, `node tests/track.test.mjs`, `node tests/sdf.test.mjs`,
-  `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`, `node tests/pose.test.mjs` (needs npm install in tools/parts:
+  `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`, `node tests/pose.test.mjs`, `node tests/motion.test.mjs` (needs npm install in tools/parts:
   tools/parts/kneeglb.mjs reads knee.glb in Node).
 - Browser (IWER emulator): `npm pack three@0.176.0 iwer@2.8.0 three-mesh-bvh@0.9.1` into `<dir>/pkgs/<name>-<version>/package`,
   serve the repo (`python3 -m http.server 8123`), `node tests/phase1.test.cjs <dir> http://localhost:8123/index.html
-  [shots dir]`, same for tests/phase2.test.cjs (scope, contact stop, positions, mirror on TOP / LOW, monitor).
+  [shots dir]`, same for tests/phase2.test.cjs (scope, contact stop, positions, left stick flexion, menisci, ligaments,
+  mirror on TOP / LOW, monitor).
   Playwright routes jsDelivr to those packs (the container cannot reach jsDelivr).

@@ -18,7 +18,7 @@ import { vertexNormals, pickNormals } from './posefit.js';
 
 const KIND = { femur: 'bone', tibia: 'bone', patella: 'bone', femoral_cartilage: 'cartilage', tibial_cartilage_m: 'cartilage',
   tibial_cartilage_l: 'cartilage', patellar_cartilage: 'cartilage', meniscus_m: 'meniscus', meniscus_l: 'meniscus',
-  acl: 'ligament', pcl: 'ligament', patellar_tendon: 'ligament' };
+  acl: 'ligament', pcl: 'ligament', mcl: 'ligament', lcl: 'ligament', patellar_tendon: 'ligament' };
 const CART = ['femoral_cartilage', 'tibial_cartilage_m', 'tibial_cartilage_l', 'patellar_cartilage'];
 const v = new THREE.Vector3(), hit = {};
 
@@ -85,7 +85,7 @@ export class KneeParts {
   get femInv() { return this.knee.femInv; }
   get patInv() { return this.knee.patInv; }
   patSlider() { return new THREE.Matrix4(); }   // no patella sliders here: the true patella
-  menDist(x, y, z) { return this.knee.sdf.fields.menisci.dist(x, y, z); }
+  menDist(x, y, z) { return this.knee.menField(x, y, z); }   // the menisci as slid (js/knee.js)
 
   /** Distance (m) from knee-frame point p to the nearest cartilage surface (the femoral / patellar ones as posed). */
   cartilageDist(p) {
@@ -102,8 +102,8 @@ export class KneeParts {
 
   /** Knee position (js/kneepose.js): femur F, patella P (column-major 4×4, or null = MRI pose). The room knee moves
    *  (js/knee.js setPose) and the scope copy takes the same matrices; the ligament fibre axes follow their bands. */
-  setPose(F, P) {
-    this.knee.setPose(F, P);
+  setPose(F, P, pivot, settle = true) {
+    this.knee.setPose(F, P, settle);
     for (const [key, m] of Object.entries(this.copies)) {
       m.matrix.copy(this.knee.parts[key].matrix); m.matrixWorldNeedsUpdate = true;
       const lig = m.material.userData.lig;

@@ -3,7 +3,7 @@
 import { Panel } from './panel.js';
 import { COLORS, calibSummary } from './calibration.js';
 import { postClock } from './scope.js';
-import { POSE_IDS, POSE_SHORT } from './posemath.js';
+import { POSE_IDS, POSE_SHORT } from './posefit.js';
 import { HIT_STEPS } from './boxmode.js';
 
 const W = 600, H = 980, PX_PER_M = 1800;   // 0.33 m × 0.54 m in the room
@@ -99,19 +99,30 @@ export function createMenu(a) {
     T(20, 656, 560, 210, () => { const v = a.box.contactView(); return [...v.lines, v.hits, `Scope sheath scuffs on cartilage: ${a.contact.total()}`, v.other, v.last].filter(Boolean).join('\n'); },
       { size: 20, wrap: true, lineHeight: 27 }),
   ];
-  // ---- Position: 90°, extension, valgus, figure-of-4 ----
+  // ---- Position: flexion (any angle 0–90°), extension, valgus stress, figure-of-4 ----
   const pc = () => S.settings.box.pose;
+  const setFlex = f => { pc().flexDeg = Math.min(90, Math.max(0, Math.round(f))); pc().id = 'flex90'; S.changed(); };
+  const motionText = () => {   // phase 2b: what the robot motion says at this angle (js/posefit.js solvePose)
+    const r = a.kneePose.res, b = a.knee.bandInfo, L = k => (b[k] ? `${k.toUpperCase()} ${b[k].LMM.toFixed(0)} mm${b[k].sagMM > 0.3 ? ' (slack)' : ''}` : '');
+    if (!r || r.rotDeg === undefined) return a.knee.motion ? '' : 'Motion table models/knee/motion.json not loaded: flexion about the condyle axis only.';
+    return `Tibial rotation ${r.rotDeg >= 0 ? '+' : ''}${r.rotDeg.toFixed(1)}° (+ = internal, vs 0°)` +
+      (Math.abs(r.laxDeg) > 0.05 ? ` · ${r.laxDeg > 0 ? 'valgus' : 'varus'} ${Math.abs(r.laxDeg).toFixed(1)}°` : '') +
+      ` · menisci back ${(a.knee.menK * 100).toFixed(0)} %\n` + ['acl', 'pcl', 'mcl', 'lcl'].map(L).filter(Boolean).join(' · ');
+  };
   const posePage = [
     T(20, 84, 560, 40, 'Knee position', { size: 30, weight: 700, color: '#ffffff' }),
-    T(20, 126, 560, 56, 'Left stick PRESS = next position. Femur + patella move (1 s); tibia + menisci stay.', { size: 20, wrap: true, color: '#8fb0b8' }),
+    T(20, 126, 560, 56, 'Left stick UP / DOWN = flexion 0–90°. Left stick PRESS = next position. Femur + patella move; tibia stays.', { size: 20, wrap: true, color: '#8fb0b8' }),
     ...POSE_IDS.map((id, i) => B(20 + i * 142, 186, 134, 60, POSE_SHORT[id], () => a.kneePose.set(id), { active: () => pc().id === id, size: 21 })),
-    B(20, 256, 180, 52, () => `Valgus ${pc().valgusMM} mm`, () => { pc().valgusMM = next([2, 4, 6, 8], pc().valgusMM); S.changed(); }),
-    B(210, 256, 180, 52, () => `at ${pc().valgusFlexDeg}° flexion`, () => { pc().valgusFlexDeg = next([15, 20, 25, 30], pc().valgusFlexDeg); S.changed(); }),
-    B(400, 256, 180, 52, () => `Fig-4 ${pc().varusMM} mm`, () => { pc().varusMM = next([2, 4, 6, 8], pc().varusMM); S.changed(); }),
-    T(20, 320, 560, 90, () => a.kneePose.text(), { size: 21, wrap: true, color: COLORS.good }),
-    T(20, 414, 560, 200, () => a.box.placeText() || 'Calibrate the box first (Box page).', { size: 21, wrap: true }),
-    T(20, 620, 560, 110, 'Holes: 90° = AL + AM. Extension + valgus lie on their back on TOP + TOP-AM, figure-of-4 on its lateral side on LOW + AL (if you added those holes on the Box page).',
-      { size: 19, wrap: true, color: '#8fb0b8' }),
+    ...[0, 30, 60, 90].map((f, i) => B(20 + i * 94, 256, 86, 52, `${f}°`, () => setFlex(f), { active: () => pc().id === 'flex90' && Math.round(pc().flexDeg) === f, size: 21 })),
+    B(396, 256, 88, 52, '−5°', () => setFlex(pc().flexDeg - 5), { size: 21 }),
+    B(492, 256, 88, 52, '+5°', () => setFlex(pc().flexDeg + 5), { size: 21 }),
+    B(20, 316, 270, 52, () => `Valgus at ${pc().valgusFlexDeg}° flexion`, () => { pc().valgusFlexDeg = next([15, 20, 25, 30], pc().valgusFlexDeg); S.changed(); }, { size: 20 }),
+    B(310, 316, 270, 52, () => `Stress ${pc().stressPct} % of laxity`, () => { pc().stressPct = next([50, 75, 100], pc().stressPct); S.changed(); }, { size: 20 }),
+    T(20, 376, 560, 60, () => a.kneePose.text(), { size: 20, wrap: true, color: COLORS.good }),
+    T(20, 438, 560, 64, () => motionText(), { size: 18, wrap: true, color: COLORS.info, lineHeight: 24 }),
+    T(20, 506, 560, 130, () => a.box.placeText() || 'Calibrate the box first (Box page).', { size: 20, wrap: true }),
+    T(20, 640, 560, 96, 'Motion = this knee\'s own robot data (Open Knee(s) oks003). Holes: flexion = AL + AM; extension + valgus on their back on TOP + TOP-AM; figure-of-4 on its lateral side on LOW + AL.',
+      { size: 18, wrap: true, color: '#8fb0b8' }),
     T(20, 740, 560, 30, () => a.tipText(), { size: 21, color: COLORS.info }),
   ];
   const pages = { rod: [...tabs(), ...rod, ...common()], box: [...tabs(), ...boxPage, ...common()], scope: [...tabs(), ...scopePage, ...common()],

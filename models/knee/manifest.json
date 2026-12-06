@@ -24,6 +24,29 @@
       1
     ]
   },
+  "mriFrame": {
+    "mirrorX": true,
+    "J": [
+      4.941279,
+      -8.442144,
+      -29.671524
+    ],
+    "X": [
+      -0.999934849,
+      -0.002001142,
+      0.01123802
+    ],
+    "Y": [
+      0.011164068,
+      0.033766099,
+      0.999367407
+    ],
+    "Z": [
+      -0.00237934,
+      0.999427759,
+      -0.033741558
+    ]
+  },
   "portalsMM": {
     "al": [
       -7.8,
@@ -65,7 +88,9 @@
     "meniscus_l": 7000,
     "acl": 2400,
     "pcl": 2400,
-    "patellar_tendon": 4000
+    "patellar_tendon": 4000,
+    "mcl": 3000,
+    "lcl": 1500
   },
   "openEdges": {
     "femur": 0,
@@ -79,11 +104,13 @@
     "meniscus_l": 20,
     "acl": 0,
     "pcl": 0,
-    "patellar_tendon": 0
+    "patellar_tendon": 0,
+    "mcl": 0,
+    "lcl": 0
   },
   "glb": {
     "file": "knee.glb",
-    "bytes": 295892,
+    "bytes": 307580,
     "parts": [
       "femur",
       "femoral_cartilage",
@@ -96,7 +123,9 @@
       "meniscus_l",
       "acl",
       "pcl",
-      "patellar_tendon"
+      "patellar_tendon",
+      "mcl",
+      "lcl"
     ]
   },
   "sdf": {

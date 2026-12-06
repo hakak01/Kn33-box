@@ -16,7 +16,7 @@ It is mirrored to a right knee; a right/left setting draws either.
 - Source: oks003 MRC_*_LVTIT surfaces (the files of the official Open Knee(s) model, Geometry/Connectivity.xml; medial
   meniscus EMK_04 is not on the server, EMK_03 used): femur, femoral cartilage, tibia, medial + lateral tibial cartilage,
   patella, patellar cartilage, medial + lateral meniscus, ACL, PCL, + patellar tendon (portal points).
-- Lighter meshes (meshoptimizer, 134,800 triangles), metres, mirrored (x -> -x, winding fixed), one rigid move:
+- Lighter meshes (meshoptimizer, 139,300 triangles; MCL + LCL added in v2.1), metres, mirrored (x -> -x, winding fixed), one rigid move:
   origin J = middle of the medial and lateral tibial plateau centres (area centres of the cartilage tops); +y = tibial shaft
   axis (least-squares line through 1 mm slices of the 20 mm of shaft below the tubercle); +x = medial (lateral -> medial
   plateau centre, square to y); +z = front. MRI pose = rest pose.
@@ -49,22 +49,26 @@ It is mirrored to a right knee; a right/left setting draws either.
   ACL / PCL / tendon: straight blend along the band (kneemath lineWeights / blendLine). Left-knee mirror on TOP / LOW =
   exact mirror image of the right knee (emulator test).
 
-### Phase 2b — knee motion from oks003's own robot data (user request, 6 Dec 2026) — WAITING FOR THE FILE
-- Data: NOT in the public SVN (oks/oks003 has only Geometry, Model, PressureAnalysis, segmentation, metadata.xml). It is in
-  the login download joint_mechanics-oks003.zip (266 MB, SimTK Open Knee(s) downloads, package oks003; no smaller file).
-- PUBLIC summary (no login): svn oks/DataSummary/PassiveFlexion/oks003_{rotations,translations}.svg (17 points, 4–84°:
-  V/V, I/E; M/L, P/A, S/I) and oks/DataSummary/Envelope/oks003_{IER,PA,VV}.svg (laxity at 0/30/60/90°, max / min force).
-  matplotlib SVGs: line vertices + tick labels give the exact numbers (e.g. at 84°: I/E −3.5°, P/A −13.6, S/I −11.4).
-  They lack the registration (where the robot's joint coordinate system sits on the MRI bones): translations depend on it.
-- 1. Femur–tibia from the passive flexion 0–90° and laxity tests (0/30/60/90°). 2. Registration markers -> MRI bone frame;
-  check every angle: both compartments in cartilage contact, overlap ≤ 0.5 mm, gap ≤ 1 mm. If it fails: tell the user, use
-  the fallback (medial condyle stays, lateral rolls back, tibia rotates internally with flexion).
-- 3. Table of the tibia pose every 5° + laxity (valgus / varus) at 0/30/60/90°; the app blends rows; any angle 0–90°
-  (thumbstick or slider). 4. Patella: tendon length fixed, seated in the trochlea (posemath). 5. Menisci move with the
-  tibia and slide back over 0–90° (Vedi 1999, non-weight-bearing: medial anterior horn 5.4 mm, posterior 3.8 mm; lateral
-  anterior 6.3 mm, posterior 4.0 mm), never into cartilage. 6. ACL, PCL, MCL, LCL fixed on their footprints, sag when
-  slack (MCL / LCL: add oks003_MRC_MCL_EMK_01 / LCL_EMK_02 STLs, public SVN). 7. Print every 10°: tibial rotation (°),
-  medial + lateral condyle AP (mm), ACL + PCL length (mm), worst cartilage overlap (mm) for the user to check.
+### Phase 2b — knee motion from oks003's own robot data: BUILT (v2.1)
+- Data (user upload, login file joint_mechanics-oks003.zip): TibiofemoralJoint run 003 optimized passive flexion 0–90°
+  (processed tdms: femur / tibia sensor poses, robot + lab 'Knee JCS' channels) + its Project.sVprj (State.cfg: MRI fiducial
+  sphere digitization, Knee JCS landmarks). Laxity: public DataSummary/Envelope/oks003_VV.svg (laxity runs not uploaded).
+- tools/motion/oksmotion.py (Python: numpy scipy trimesh rtree nptdms): sphere registration (residual 0.2–0.9 mm; the
+  lab's own Knee JCS angles reproduced within 0.05°), app frame via manifest.mriFrame, rows every 5° of bone flexion (mean of
+  loading + unloading; 90° = robot end 89.0° + 1.4° more of the last turn). Contact (user's option 1): robot rotations +
+  AP / ML translations kept; per row only height (+1.6..+4.4 mm) and coronal tilt (≤ 1°) set so both compartments just
+  touch (target 0.1 mm overlap; registration alone overlapped 1.0–2.4 mm: ~50 N robot load + segmentation). Output
+  models/knee/motion.json + docs/motion-report.md (10° table: rotation, FFC + contact AP, ACL / PCL / MCL / LCL, overlap).
+- App: js/kneemotion.js (slerp rows, laxity, stress = turn about the AP axis through the closed side's contact);
+  js/posefit.js solvePose uses the table (m.motion), patella = posemath's tendon + trochlea solver (copied; denser samples,
+  starts from the last shift); positions: Flexion (any 0–90°: buttons 0/30/60/90, ±5°, left stick up / down), Extension =
+  robot 0°, Valgus stress at 15–30° (50/75/100 % of laxity), Figure-of-4 = 90° + varus. Menisci slide (Vedi 1999) keeping
+  their height over the tibia, pushed out of the femur when the knee stops; menisci SDF read with the slide undone.
+  ACL / PCL / MCL / LCL: femoral end follows, sag when shorter than in the MRI (string: √(3L(L0−L)/8), ≤ 10 % of L).
+- Result (this specimen): tibial rotation 0 to −2° (slight EXTERNAL) 0–90°; medial FFC 2.8 mm back, lateral 4.5 mm back;
+  ACL 33.7 -> 32.1 mm, PCL 34.8 -> 40.2 mm, LCL slackens 49 -> 44 mm. Classic data (Iwaki 2000): ~20° internal by 110°,
+  lateral rolls back, medial stays. Laxity valgus / varus: 3.0/3.2, 5.5/3.6, 6.2/5.1, 7.7/7.4° at 0/30/60/90°.
+- Open: laxity from the real laxity runs (006, 008/009, 012, 014) if the user uploads them.
 
 ### Phase 3 — soft tissue, probe, drill, tour
 - Soft tissue built around THIS knee (copy tools/parts/isosurf.mjs, soft.mjs, js/soft.js): synovium, suprapatellar pouch,

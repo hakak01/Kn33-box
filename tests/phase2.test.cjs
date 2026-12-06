@@ -1,5 +1,6 @@
 // Browser test (IWER Quest emulator), Kn33-box phase 2: scope picture on the OR monitor, light post (right stick), contact
-// stop (drawn rod stops on the knee: push, red edge, cartilage hit), 4 knee positions (90°, extension, valgus, figure-of-4)
+// stop (drawn rod stops on the knee: push, red edge, cartilage hit), 4 knee positions (flexion, extension, valgus, figure-of-4),
+// phase 2b: robot motion table (left stick up / down = flexion, menisci slide back and stay out of the femur, ligaments sag)
 // on their hole pairs (AL + AM, TOP + TOP-AM, LOW + AL), the left-knee mirror on the TOP / LOW sites, the monitor place.
 // Run: python3 -m http.server 8123 &  node tests/phase2.test.cjs <dir with pkgs/...> http://localhost:8123/index.html [shots dir]
 // (pkgs: three-0.176.0, iwer-2.8.0, three-mesh-bvh-0.9.1, each from `npm pack`, unpacked in <dir>/pkgs/<name>-<version>/package)
@@ -27,8 +28,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   await page.goto(PAGE);
   await page.waitForFunction(() => window.__app && document.getElementById('loading').hidden, null, { timeout: 60000 });
   await page.waitForFunction(() => __app.knee.sdf, null, { timeout: 60000 });
-  ok(await page.evaluate(() => Object.keys(__app.parts.copies).length === 12 && Object.keys(__app.parts.bvh).length === 4 && __app.parts.group.parent),
-    'scope copy of the 12 knee parts + 4 cartilage BVHs');
+  ok(await page.evaluate(() => Object.keys(__app.parts.copies).length === 14 && Object.keys(__app.parts.bvh).length === 4 && __app.parts.group.parent),
+    'scope copy of the 14 knee parts + 4 cartilage BVHs');
 
   // ---- MR, calibrated rod, controllers driven by target poses (helpers from tests/phase1.test.cjs)
   await page.click('#btnEnter');
@@ -80,9 +81,33 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     const T = __app.THREE, k = __app.knee, p = __app.box.kneeT(), d = new T.Vector3(0, 1, 0).transformDirection(k.femMat).transformDirection(k.group.matrix);
     return { text: __app.kneePose.text(), site: p.site, d: d.toArray(), posed: k.posed, men: k.parts.meniscus_m.matrix.equals(new T.Matrix4()), tib: k.parts.tibia.matrix.equals(new T.Matrix4()) };
   });
-  ok(f90.site === 'front' && f90.posed && /90° flexion: flexion (89|90)°/.test(f90.text), `90° flexion on AL + AM: "${f90.text}"`);
+  ok(f90.site === 'front' && f90.posed && /^Flexion: flexion 90°/.test(f90.text), `90° flexion on AL + AM: "${f90.text}"`);
   ok(f90.d[2] < -0.95, `femur shaft points into the box (room direction ${f90.d.map(x => x.toFixed(2)).join(', ')})`);
-  ok(f90.men && f90.tib, 'tibia and menisci stay (not moved)');
+  ok(f90.men && f90.tib, 'tibia stays; menisci not moved as a whole');
+  // ---- phase 2b: menisci slid back (Vedi 1999) and nowhere inside the femur; ligaments on their footprints, slack ones sag
+  const mn = await page.evaluate(() => {
+    const k = __app.knee, F = k.sdf.fields, inv = k.femInv.elements, out = { k: k.menK, back: {}, inside: 0, n: 0, bands: k.bandInfo };
+    for (const key of ['meniscus_m', 'meniscus_l']) {
+      const a = k.parts[key].geometry.attributes.position.array, b = k.men[key].base; let dz = 0;
+      for (let i = 0; i < a.length; i += 3) {
+        dz += b[i + 2] - a[i + 2];
+        const x = a[i], y = a[i + 1], z = a[i + 2], q = [inv[0] * x + inv[4] * y + inv[8] * z + inv[12], inv[1] * x + inv[5] * y + inv[9] * z + inv[13], inv[2] * x + inv[6] * y + inv[10] * z + inv[14]];
+        if (F.femur.dist(...q) < -0.0002) out.inside++; out.n++;
+      }
+      out.back[key] = dz / (a.length / 3) * 1000;
+    }
+    return out; });
+  ok(mn.k > 0.95 && mn.back.meniscus_m > 3.5 && mn.back.meniscus_m < 6 && mn.back.meniscus_l > 3.5 && mn.back.meniscus_l < 6.5 && mn.inside === 0,
+    `90°: menisci slid back ${mn.back.meniscus_m.toFixed(1)} mm (medial) / ${mn.back.meniscus_l.toFixed(1)} mm (lateral), ${mn.inside} of ${mn.n} points inside the femur`);
+  const bi = mn.bands;
+  ok(['acl', 'pcl', 'mcl', 'lcl'].every(b => bi[b]) && bi.pcl.LMM > bi.pcl.L0MM && bi.pcl.sagMM === 0 && bi.lcl.LMM < bi.lcl.L0MM && bi.lcl.sagMM > 1,
+    `90°: PCL ${bi.pcl.L0MM.toFixed(0)} -> ${bi.pcl.LMM.toFixed(0)} mm (tight), LCL ${bi.lcl.L0MM.toFixed(0)} -> ${bi.lcl.LMM.toFixed(0)} mm (slack, sags ${bi.lcl.sagMM.toFixed(1)} mm), ACL ${bi.acl.LMM.toFixed(0)}, MCL ${bi.mcl.LMM.toFixed(0)} mm`);
+  // ---- left stick DOWN = less flexion (straight, no 1 s animation); saved when let go
+  await page.evaluate(() => __dev.controllers.left.updateAxes('thumbstick', 0, 1)); await sleep(700);
+  await page.evaluate(() => __dev.controllers.left.updateAxes('thumbstick', 0, 0)); await sleep(600);
+  const st = await page.evaluate(() => ({ f: __app.settings.box.pose.flexDeg, text: __app.kneePose.text(), k: __app.knee.menK }));
+  ok(st.f > 45 && st.f < 85 && new RegExp(`flexion ${Math.round(st.f)}°`).test(st.text) && st.k < 0.95, `left stick down: flexion ${st.f.toFixed(0)}° ("${st.text}")`);
+  await page.evaluate(() => { __app.settings.box.pose.flexDeg = 90; __app.S.changed(); }); await sleep(1500);
 
   // ---- scope view: rod in AL, aimed at the medial femoral condyle
   const hole = await page.evaluate(() => __app.box.frame.holes.al.p), aim = [0.42, -0.02, -0.9], an = Math.hypot(...aim), dir = aim.map(x => x / an);
@@ -138,12 +163,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
         R, front: [R[2], R[5], R[8]], med: [R[0], R[3], R[6]], up: [R[1], R[4], R[7]], det: k.group.matrix.determinant(), place: __app.box.placeText() }; });
   };
   const ext = await posAt('ext');
-  ok(ext.site === 'top' && ext.ok && !ext.posed && ext.front[1] > 0.95, `extension: on its back on TOP + TOP-AM, MRI pose (AL ${ext.err.al.toFixed(1)}, AM ${ext.err.am.toFixed(1)} mm)`);
+  ok(ext.site === 'top' && ext.ok && ext.posed && /flexion 0°/.test(ext.text) && ext.front[1] > 0.95, `extension: on its back on TOP + TOP-AM, the robot's 0° (AL ${ext.err.al.toFixed(1)}, AM ${ext.err.am.toFixed(1)} mm)`);
   ok(Math.abs(ext.femur[2]) > 0.95 && Math.abs(ext.femur[1]) < 0.2, `extension: femur lies flat (${ext.femur.map(x => x.toFixed(2)).join(', ')})`);
   const vl = await posAt('valgus');
-  ok(vl.site === 'top' && /medial side open (3\.[5-9]|4\.\d)/.test(vl.text), `valgus: "${vl.text}"`);
+  ok(vl.site === 'top' && /medial side open ([2-4]\.\d)/.test(vl.text), `valgus stress: "${vl.text}"`);
   const f4 = await posAt('fig4');
-  ok(f4.site === 'low' && f4.ok && /lateral side open (3\.[5-9]|4\.\d)/.test(f4.text) && f4.med[1] > 0.95, `figure-of-4 on LOW + AL, lateral side down: "${f4.text}"`);
+  ok(f4.site === 'low' && f4.ok && /lateral side open ([2-5]\.\d)/.test(f4.text) && f4.med[1] > 0.95, `figure-of-4 on LOW + AL, lateral side down: "${f4.text}"`);
   await page.evaluate(() => __app.menu.setTab('pose'));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'mr-fig4.png') });
   await press('thumbstick', 'left'); await sleep(1500);   // left stick press: next position (figure-of-4 -> 90°)
