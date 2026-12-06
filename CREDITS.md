@@ -1,0 +1,33 @@
+# Credits
+
+## Knee (models/knee/)
+The knee is made from **Open Knee(s)**, specimen **oks003** (left knee, female, 25 years), surfaces
+`oks003_MRC_{FMB_EMK_01,FMC_EMK_02,TBB_EMK_01,TBC-M_EMK_03,TBC-L_EMK_01,PTB_EMK_01,PTC_EMK_01,MNS-M_EMK_03,MNS-L_EMK_03,ACL_EMK_03,PCL_EMK_02,PTL_EMK_02}_LVTIT.stl`
+from the public Open Knee(s) source repository (https://simtk.org/svn/openknee/oks/oks003/Geometry, project page
+https://simtk.org/projects/openknee).
+
+- Copyright: Open Knee(s) Development Team.
+- Licence: Creative Commons Attribution-ShareAlike 3.0 Unported (CC BY-SA 3.0),
+  https://creativecommons.org/licenses/by-sa/3.0/
+- Reference: Erdemir A. Open Knee: open source modeling and simulation in knee biomechanics.
+  Journal of Knee Surgery 2016;29:107–116 (as cited by the Open Knee(s) project page).
+- Changes made here (tools/parts/trueknee.mjs): fewer triangles (meshoptimizer), mm -> metres, mirrored to a right knee
+  (triangle winding fixed), one rigid move into the app frame, saved as a Draco-compressed glTF, plus signed distance
+  fields and portal points. Size and shape are NOT changed (no fit, no warp).
+
+Because of the ShareAlike term, **`models/knee/` (knee.glb, knee_sdf.bin, manifest.json) is shared under CC BY-SA 3.0**
+too. This does not change the licence of the rest of the app. The original STL files are not in this repository:
+`tools/atlas/fetch.sh` downloads them.
+
+## Code from Kn33-arthos
+These files are copied from **Kn33-arthos** (https://github.com/hakak01/Kn33-arthos, same author), unchanged unless noted:
+js/xr.js, panel.js, settings.js (own storage key, box mode on by default), track.js, oneeuro.js, trackguard.js, calibmath.js,
+calibration.js, rod.js, boxmath.js, boxmode.js, posemath.js, sdf.js, regmath.js, debug.js; tools/parts/stl.mjs, close.mjs,
+sdfbuild.mjs; tests/box.test.mjs (reads this knee), calibmath.test.mjs, track.test.mjs, sdf.test.mjs; tools/atlas/fetch.sh
+(pattern). Kn33-arthos in turn took js/xr.js and js/panel.js from hakak01/hip-fracture-vr.
+
+## Software
+- three.js 0.176.0 (MIT): loaded from jsDelivr (Draco decoder from the same three.js version).
+- Dev tools only (tools/parts, not used by the app): glTF Transform 4.5.1 (MIT), draco3dgltf 1.5.7 (Apache-2.0),
+  meshoptimizer 0.22.0 (MIT), three-mesh-bvh 0.9.1 (MIT).
+- Tests only: Playwright, IWER 2.8.0 (Immersive Web Emulation Runtime, MIT).

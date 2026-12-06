@@ -1,0 +1,75 @@
+// Kn33-box knee loader: the TRUE knee (Open Knee(s) oks003, real size and shape) from models/knee
+// (made by tools/parts/trueknee.mjs): manifest.json (frame, portal points, numbers), knee.glb (Draco, 12 parts, metres),
+// knee_sdf.bin (signed distance fields: femur, tibia, patella, menisci). The files hold a RIGHT knee; a LEFT knee is drawn
+// through a mirror (js/kneemath.js mirrorPlace). Knee frame: origin = joint centre, +x medial, +y up the tibia, +z front.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { loadSDF } from './sdf.js';
+import { toKnee } from './kneemath.js';
+
+const DIR = 'models/knee/';
+const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/libs/draco/gltf/';
+// colours (bone ivory, cartilage blue-white, menisci off-white, ligaments pink, tendon tan)
+const COLOR = { femur: 0xe6d8b8, tibia: 0xe6d8b8, patella: 0xe6d8b8, femoral_cartilage: 0xc8dcec, tibial_cartilage_m: 0xc8dcec,
+  tibial_cartilage_l: 0xc8dcec, patellar_cartilage: 0xc8dcec, meniscus_m: 0xf4efe2, meniscus_l: 0xf4efe2, acl: 0xe9a796, pcl: 0xe9a796,
+  patellar_tendon: 0xd9c49e };
+
+export class Knee {
+  constructor() {
+    this.group = new THREE.Group(); this.group.name = 'knee';
+    this.group.matrixAutoUpdate = false;     // set from the box placement (may be a mirror: left knee)
+    this.group.visible = false;
+    this.man = null; this.sdf = null; this.parts = {};
+    this.place = null;                       // placement used now ({ R, t, … } knee frame -> room) or null
+  }
+
+  /** Load manifest + meshes (then the SDF in the background). Returns the manifest. */
+  async load(onStatus = () => {}) {
+    this.man = await (await fetch(DIR + 'manifest.json', { cache: 'no-store' })).json();
+    const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO));
+    const gltf = await loader.loadAsync(DIR + this.man.glb.file);
+    gltf.scene.traverse(o => {
+      if (!o.isMesh) return;
+      o.geometry.computeVertexNormals();
+      o.material = new THREE.MeshStandardMaterial({ color: COLOR[o.name] ?? 0xcccccc, roughness: 0.55, metalness: 0 });
+      this.parts[o.name] = o;
+    });
+    this.group.add(gltf.scene);
+    onStatus('Knee loaded. Loading its distance fields…');
+    this.sdfPromise = loadSDF(DIR + this.man.sdf.file).then(s => { this.sdf = s; return s; }).catch(e => { console.warn('knee SDF', e); return null; });
+    return this.man;
+  }
+
+  /** Tibia frame for js/boxmath.js kneePlacement (knee frame: J at 0, medial x, up y, front z). */
+  tibia() { return this.man ? this.man.tibia : null; }
+  /** Portal points (mm, knee frame) from the knee files. */
+  portalsMM() { return this.man ? this.man.portalsMM : null; }
+
+  /** Draw the knee at a placement (null = hide). look: 'solid' | 'see' (see-through) | 'off'. */
+  apply(place, look) {
+    this.place = place || null;
+    this.group.visible = !!place && look !== 'off';
+    if (!place) return;
+    const R = place.R, t = place.t;
+    this.group.matrix.set(R[0], R[1], R[2], t[0], R[3], R[4], R[5], t[1], R[6], R[7], R[8], t[2], 0, 0, 0, 1);
+    this.group.matrixWorldNeedsUpdate = true;
+    const see = look === 'see';
+    if (see !== this._see) {
+      this._see = see;
+      for (const m of Object.values(this.parts)) { m.material.transparent = see; m.material.opacity = see ? 0.5 : 1; m.material.depthWrite = !see; m.material.needsUpdate = true; }
+    }
+  }
+
+  /** Signed distance (m) from a room point to the nearest bone / cartilage (femur, tibia, patella), or null if not ready. */
+  hardDist(p) {
+    if (!this.sdf || !this.place) return null;
+    const q = toKnee(this.place, p), F = this.sdf.fields;
+    return Math.min(F.femur.dist(...q), F.tibia.dist(...q), F.patella.dist(...q));
+  }
+  /** Signed distance (m) from a room point to the menisci, or null. */
+  menDist(p) {
+    if (!this.sdf || !this.place) return null;
+    return this.sdf.fields.menisci.dist(...toKnee(this.place, p));
+  }
+}

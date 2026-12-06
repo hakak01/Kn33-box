@@ -1,0 +1,140 @@
+{
+  "source": "Open Knee(s) oks003 (left knee, female, 25 y), MRC_*_LVTIT surfaces, simtk.org/projects/openknee, CC BY-SA 3.0",
+  "side": "right (mirrored from the left oks003; the app mirrors it back for a left knee)",
+  "frame": "metres; origin = joint centre (middle of the two tibial plateau centres); +x medial, +y up the tibia, +z front; MRI pose = rest pose",
+  "tibia": {
+    "J": [
+      0,
+      0,
+      0
+    ],
+    "e2": [
+      1,
+      0,
+      0
+    ],
+    "u": [
+      0,
+      1,
+      0
+    ],
+    "e1": [
+      0,
+      0,
+      1
+    ]
+  },
+  "portalsMM": {
+    "al": [
+      -7.8,
+      11.5,
+      60.2
+    ],
+    "am": [
+      27.1,
+      8.6,
+      58.2
+    ]
+  },
+  "portalRule": {
+    "aboveMM": 10,
+    "amMedialMM": 10,
+    "skinMM": 3
+  },
+  "numbers": {
+    "condyleWidthMM": 77.1,
+    "plateauWidthMM": 70.7,
+    "plateauDepthMM": 52.7,
+    "mriFlexionDeg": 0.7,
+    "femurCoronalDeg": 2.3,
+    "alAmMM": 35.1,
+    "jointLineMM": {
+      "medial": -1.4,
+      "lateral": 1.5
+    }
+  },
+  "tris": {
+    "femur": 30000,
+    "femoral_cartilage": 24000,
+    "tibia": 24000,
+    "tibial_cartilage_m": 8000,
+    "tibial_cartilage_l": 8000,
+    "patella": 10000,
+    "patellar_cartilage": 8000,
+    "meniscus_m": 7000,
+    "meniscus_l": 7000,
+    "acl": 2400,
+    "pcl": 2400,
+    "patellar_tendon": 4000
+  },
+  "openEdges": {
+    "femur": 0,
+    "femoral_cartilage": 0,
+    "tibia": 0,
+    "tibial_cartilage_m": 0,
+    "tibial_cartilage_l": 0,
+    "patella": 0,
+    "patellar_cartilage": 0,
+    "meniscus_m": 0,
+    "meniscus_l": 20,
+    "acl": 0,
+    "pcl": 0,
+    "patellar_tendon": 0
+  },
+  "glb": {
+    "file": "knee.glb",
+    "bytes": 295892,
+    "parts": [
+      "femur",
+      "femoral_cartilage",
+      "tibia",
+      "tibial_cartilage_m",
+      "tibial_cartilage_l",
+      "patella",
+      "patellar_cartilage",
+      "meniscus_m",
+      "meniscus_l",
+      "acl",
+      "pcl",
+      "patellar_tendon"
+    ]
+  },
+  "sdf": {
+    "file": "knee_sdf.bin",
+    "bytes": 3498572,
+    "fields": [
+      {
+        "key": "femur",
+        "parts": [
+          "femur",
+          "femoral_cartilage"
+        ]
+      },
+      {
+        "key": "tibia",
+        "parts": [
+          "tibia",
+          "tibial_cartilage_m",
+          "tibial_cartilage_l"
+        ]
+      },
+      {
+        "key": "patella",
+        "parts": [
+          "patella",
+          "patellar_cartilage"
+        ]
+      },
+      {
+        "key": "menisci",
+        "parts": [
+          "meniscus_m",
+          "meniscus_l"
+        ]
+      }
+    ],
+    "meanErrMM": 0.018,
+    "p99ErrMM": 0.172,
+    "sideRightPct": 100
+  }
+}

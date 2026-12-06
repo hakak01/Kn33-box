@@ -1,0 +1,49 @@
+# Kn33-box — knee arthroscopy box trainer (Meta Quest 3)
+The user is a surgeon with no coding experience. Use simple English. Anything they must do: short numbered steps.
+Save tokens: read only what you need. Plan + per-phase details: SPEC.md (read only the current phase). PROGRESS.md: short
+"works / next". docs/archive.md: old notes, NEVER read unless the user asks.
+
+## Stack (same as Kn33-arthos)
+- index.html + small ES-module JS files in /js. No build step, no npm, no bundler (npm only in tools/parts, dev only).
+- Three.js from jsDelivr via the import map in index.html (pinned three@0.176.0). Draco decoder from the same version.
+- WebXR `immersive-ar` (passthrough) in the Meta Quest 3 Browser. GitHub Pages (main branch, root): https://hakak01.github.io/Kn33-box/
+
+## Hard rules
+- NEVER open, read or print files in /models (.glb .bin). Load them by path. models/knee/manifest.json is small JSON:
+  read it only when needed. Tools print numbers only.
+- Code in metres. Show mm (and degrees) to the user, in the UI and in messages.
+- Settings + calibration in localStorage via js/settings.js (KEY 'kn33-box-settings-v1': Kn33-arthos uses another key on the
+  same github.io origin), with Export/Import JSON buttons.
+- Short, commented code. Keep the debug lines working (FPS, controller position).
+- No walking/snap-turn in MR: virtual objects stay locked to the real room.
+- Copy tested parts from Kn33-arthos (github.com/hakak01/Kn33-arthos, public) as they are; fix imports only; say which
+  extra files a copy needed. Never read Kn33-arthos PROGRESS.md or its /models.
+- End of every session: update CLAUDE.md (< 6 KB), PROGRESS.md (< 8 KB; older notes -> docs/archive.md), SPEC.md, bump
+  APP_VERSION in js/main.js, push (branch + main), then tell the user to /clear.
+
+## Knee = TRUE anatomy (no fit, no warp, no reshaping)
+Open Knee(s) oks003 (left, female, 25 y). tools/atlas/fetch.sh downloads the 12 STLs (not committed; needs simtk.org in the
+environment's network). `cd tools/parts && npm install && node trueknee.mjs` (~2 min) -> models/knee/knee.glb (Draco,
+134,800 triangles, 12 parts), knee_sdf.bin (gzip KSDF: femur, tibia, patella, menisci), manifest.json (frame, tibia, portalsMM,
+numbers, tris). Mirrored to a RIGHT knee; knee frame: origin J = middle of the two tibial plateau centres, +x medial, +y up the
+tibial shaft axis, +z front. MRI pose = rest pose (MRI flexion 0.7°). Portals (mm): AL -7.8/11.5/60.2, AM 27.1/8.6/58.2,
+AL–AM 35.1 mm. LEFT knee = same mesh through a mirror: js/kneemath.js mirrorPlace (det −1; three.js flips culling itself).
+
+## Files
+- index.html: page, import map, Enter/Exit MR, Knee side, Export/Import, knee numbers, debug box.
+- js/main.js: renderer, desktop orbit view, XR, rod mount + smoothing, calibration, box mode, knee placement, frame loop.
+  box.kneeT is wrapped: left side -> mirrorPlace. window.__app for tests.
+- js/menu.js: headset panel, pages Rod (rod calibration), Box (calibrate, use saved, method, overlay, checks, LOW / TOP-AM),
+  Knee (side, look, numbers, rod-tip distance). Right trigger / A act on the page shown.
+- js/knee.js: loads models/knee (GLTF + Draco, SDF), apply(place, look), hardDist / menDist (room point, array).
+- js/kneemath.js (plain): mirrorPlace, det3, toKnee.
+- Copied (CREDITS.md): xr, panel, settings, track, oneeuro, trackguard, calibmath, calibration, rod, boxmath, boxmode, posemath
+  (boxmode needs ANIM_S), sdf, regmath (close.mjs needs it), debug; tools/parts stl, close, sdfbuild.
+  boxmode gets probe: null and a hidden probeMount until phase 3; kneeSDF: () => null until phase 2.
+
+## Testing
+- Node: `node tests/knee.test.mjs`, `node tests/box.test.mjs`, `node tests/track.test.mjs`, `node tests/sdf.test.mjs`,
+  `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`.
+- Browser (IWER emulator): `npm pack three@0.176.0 iwer@2.8.0` into `<dir>/pkgs/<name>-<version>/package`, serve the repo
+  (`python3 -m http.server 8123`), `node tests/phase1.test.cjs <dir> http://localhost:8123/index.html [shots dir]`.
+  Playwright routes jsDelivr to those packs (the container cannot reach jsDelivr).
