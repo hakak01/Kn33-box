@@ -106,8 +106,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   ok(r.id === 'al', `rod into AL: locked (${r.line})`);
   const tipTxt = await page.evaluate(() => { const it = __app.menu.pages.box.find(i => typeof i.label === 'function' && /Rod tip/.test(i.label())); return it && it.label(); });
   ok(/Rod tip (to bone \/ cartilage: \d|INSIDE bone by \d)/.test(tipTxt || ''), `tip distance shown: "${tipTxt}"`);
-  await pose(hole.map((x, i) => x + d[i] / dn * 0.002), d); await sleep(1200);
-  ok(await page.evaluate(() => __app.box.cur.scope.id === null), 'pulled back to 2 mm: leaves the hole');
+  await pose(hole.map((x, i) => x + d[i] / dn * 0.002), d);
+  const left = await page.waitForFunction(() => __app.box.cur.scope.id === null, null, { timeout: 4000 }).then(() => true, () => false);   // slow emulator frames (scope picture)
+  ok(left, 'pulled back to 2 mm: leaves the hole');
 
   // ---- LEFT knee: same box (AL on the user's left) = wrong sides; mirrored box = placed, det −1
   await page.evaluate(() => { __app.settings.box.side = 'left'; __app.S.changed(); });

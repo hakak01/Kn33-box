@@ -38,13 +38,29 @@ It is mirrored to a right knee; a right/left setting draws either.
   (boxmath kneePlacement, site 'front'). Left knee: kneemath mirrorPlace. Knee page: side, look (solid / see-through /
   hidden), numbers, rod-tip distance to bone / cartilage (SDF).
 
-### Phase 2 — scope view, contact stop, 4 positions
-- Copy scope.js, optics.js, look.js (+ what they need): 30° lens, light post (right stick), picture on a virtual OR monitor.
-- Contact stop: copy contact.js, contactmath.js; boxmode kneeSDF() = { toScan, hard (femur/tibia/patella fields), men, tissue }.
-- 4 positions (copy kneepose.js; posemath.js is here): 90° flexion, extension, valgus, figure-of-4, same holes as Kn33-arthos
-  (front AL + AM; top TOP + TOP-AM; low LOW + AL). Needs an adapter: femur + femoral cartilage + patella move, tibia + menisci
-  stay; posemath inputs (flexion axis, contact samples, tendon) from this knee. Check mirrorPlace on the top / low sites
-  (it flips the proximal column there) on the headset.
+### Phase 2 — scope view, contact stop, 4 positions: BUILT (v2.0)
+- Copied scope.js, optics.js, look.js, contact.js, contactmath.js, kneepose.js. js/kneeparts.js = this knee with the
+  Kn33-arthos "parts" interface (scope copy with wet looks, SDF fields + 'bones', cartilage BVH, no soft tissue yet).
+- OR monitor: X/left grip grabs it; "Monitor here"; saved in the BOX frame (comes back with the box), else the room.
+- Contact stop: boxmode kneeSDF() = { toScan (room -> knee frame), hard, men, tissue }; scope sheath scuffs (contact.js).
+- Positions (INTERIM, replaced by phase 2b): posemath hinge about the flexion-facet axis (posefit.js pickNormals: outer
+  posterior condyles, circles 20.7 / 19.4 mm, fit 0.3 mm), real femoral shaft axis (useShaft), level OFF (MRI contact
+  kept). 90° = flexion 89°; valgus 25° medial opens 4 mm; figure-of-4 lateral opens 4 mm; extension = MRI pose.
+  ACL / PCL / tendon: straight blend along the band (kneemath lineWeights / blendLine). Left-knee mirror on TOP / LOW =
+  exact mirror image of the right knee (emulator test).
+
+### Phase 2b — knee motion from oks003's own robot data (user request, 6 Dec 2026) — WAITING FOR THE FILE
+- Data: NOT in the public SVN (oks/oks003 has only Geometry, Model, PressureAnalysis, segmentation, metadata.xml). It is in
+  the login download joint_mechanics-oks003.zip (266 MB, SimTK Open Knee(s) downloads, package oks003). The user uploads it.
+- 1. Femur–tibia from the passive flexion 0–90° and laxity tests (0/30/60/90°). 2. Registration markers -> MRI bone frame;
+  check every angle: both compartments in cartilage contact, overlap ≤ 0.5 mm, gap ≤ 1 mm. If it fails: tell the user, use
+  the fallback (medial condyle stays, lateral rolls back, tibia rotates internally with flexion).
+- 3. Table of the tibia pose every 5° + laxity (valgus / varus) at 0/30/60/90°; the app blends rows; any angle 0–90°
+  (thumbstick or slider). 4. Patella: tendon length fixed, seated in the trochlea (posemath). 5. Menisci move with the
+  tibia and slide back over 0–90° (Vedi 1999, non-weight-bearing: medial anterior horn 5.4 mm, posterior 3.8 mm; lateral
+  anterior 6.3 mm, posterior 4.0 mm), never into cartilage. 6. ACL, PCL, MCL, LCL fixed on their footprints, sag when
+  slack (MCL / LCL: add oks003_MRC_MCL_EMK_01 / LCL_EMK_02 STLs, public SVN). 7. Print every 10°: tibial rotation (°),
+  medial + lateral condyle AP (mm), ACL + PCL length (mm), worst cartilage overlap (mm) for the user to check.
 
 ### Phase 3 — soft tissue, probe, drill, tour
 - Soft tissue built around THIS knee (copy tools/parts/isosurf.mjs, soft.mjs, js/soft.js): synovium, suprapatellar pouch,

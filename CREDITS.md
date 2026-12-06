@@ -22,12 +22,14 @@ too. This does not change the licence of the rest of the app. The original STL f
 ## Code from Kn33-arthos
 These files are copied from **Kn33-arthos** (https://github.com/hakak01/Kn33-arthos, same author), unchanged unless noted:
 js/xr.js, panel.js, settings.js (own storage key, box mode on by default), track.js, oneeuro.js, trackguard.js, calibmath.js,
-calibration.js, rod.js, boxmath.js, boxmode.js, posemath.js, sdf.js, regmath.js, debug.js; tools/parts/stl.mjs, close.mjs,
+calibration.js, rod.js, boxmath.js, boxmode.js, posemath.js, sdf.js, regmath.js, debug.js, scope.js, optics.js, look.js,
+contact.js, contactmath.js, kneepose.js (its import now points to js/posefit.js, the adapter for this knee); tools/parts/stl.mjs, close.mjs,
 sdfbuild.mjs; tests/box.test.mjs (reads this knee), calibmath.test.mjs, track.test.mjs, sdf.test.mjs; tools/atlas/fetch.sh
 (pattern). Kn33-arthos in turn took js/xr.js and js/panel.js from hakak01/hip-fracture-vr.
 
 ## Software
 - three.js 0.176.0 (MIT): loaded from jsDelivr (Draco decoder from the same three.js version).
+- three-mesh-bvh 0.9.1 (MIT): loaded from jsDelivr (cartilage or bone at a contact, js/kneeparts.js).
 - Dev tools only (tools/parts, not used by the app): glTF Transform 4.5.1 (MIT), draco3dgltf 1.5.7 (Apache-2.0),
   meshoptimizer 0.22.0 (MIT), three-mesh-bvh 0.9.1 (MIT).
 - Tests only: Playwright, IWER 2.8.0 (Immersive Web Emulation Runtime, MIT).

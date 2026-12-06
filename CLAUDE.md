@@ -5,7 +5,8 @@ Save tokens: read only what you need. Plan + per-phase details: SPEC.md (read on
 
 ## Stack (same as Kn33-arthos)
 - index.html + small ES-module JS files in /js. No build step, no npm, no bundler (npm only in tools/parts, dev only).
-- Three.js from jsDelivr via the import map in index.html (pinned three@0.176.0). Draco decoder from the same version.
+- Three.js from jsDelivr via the import map in index.html (pinned three@0.176.0; three-mesh-bvh@0.9.1). Draco decoder from
+  the same three version.
 - WebXR `immersive-ar` (passthrough) in the Meta Quest 3 Browser. GitHub Pages (main branch, root): https://hakak01.github.io/Kn33-box/
 
 ## Hard rules
@@ -31,19 +32,25 @@ AL–AM 35.1 mm. LEFT knee = same mesh through a mirror: js/kneemath.js mirrorPl
 
 ## Files
 - index.html: page, import map, Enter/Exit MR, Knee side, Export/Import, knee numbers, debug box.
-- js/main.js: renderer, desktop orbit view, XR, rod mount + smoothing, calibration, box mode, knee placement, frame loop.
-  box.kneeT is wrapped: left side -> mirrorPlace. window.__app for tests.
-- js/menu.js: headset panel, pages Rod (rod calibration), Box (calibrate, use saved, method, overlay, checks, LOW / TOP-AM),
-  Knee (side, look, numbers, rod-tip distance). Right trigger / A act on the page shown.
-- js/knee.js: loads models/knee (GLTF + Draco, SDF), apply(place, look), hardDist / menDist (room point, array).
-- js/kneemath.js (plain): mirrorPlace, det3, toKnee.
-- Copied (CREDITS.md): xr, panel, settings, track, oneeuro, trackguard, calibmath, calibration, rod, boxmath, boxmode, posemath
-  (boxmode needs ANIM_S), sdf, regmath (close.mjs needs it), debug; tools/parts stl, close, sdfbuild.
-  boxmode gets probe: null and a hidden probeMount until phase 3; kneeSDF: () => null until phase 2.
+- js/main.js: renderer, desktop orbit view, XR, rod mount, calibration, box mode, knee placement, scope + OR monitor (saved
+  in the box frame, left grip moves it), contact, knee positions (left stick = next), frame loop. box.kneeT wrapped: left
+  side -> mirrorPlace. window.__app for tests.
+- js/menu.js: panel pages Rod, Box, Scope (lens, post, monitor, contact stop), Position (4 positions), Knee (side, look).
+- js/knee.js: loads models/knee, apply(place, look), setPose(F, P) (femur / patella matrices; ACL, PCL, tendon stretch),
+  hardDist / menDist (room point).
+- js/kneeparts.js: adapter = the Kn33-arthos "parts" interface for this knee (scope copy, sdf + 'bones', cartilage BVH,
+  kneepose inputs, soft stub). js/posefit.js (plain): posemath for a knee at rest in extension (poseParams, pickNormals,
+  useShaft); kneepose.js imports it. js/kneemath.js (plain): mirrorPlace, det3, toKnee, lineWeights, blendLine.
+- Copied (CREDITS.md): xr, panel, settings, track, oneeuro, trackguard, calibmath, calibration, rod, boxmath, boxmode,
+  posemath, sdf, regmath, debug, scope, optics, look, contact, contactmath, kneepose; tools/parts stl, close, sdfbuild.
+  boxmode / contact get probe: null and a hidden probeMount until phase 3.
+- Phase 2b (SPEC.md): knee motion from oks003 robot data, needs joint_mechanics-oks003.zip from the user (login file).
 
 ## Testing
 - Node: `node tests/knee.test.mjs`, `node tests/box.test.mjs`, `node tests/track.test.mjs`, `node tests/sdf.test.mjs`,
-  `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`.
-- Browser (IWER emulator): `npm pack three@0.176.0 iwer@2.8.0` into `<dir>/pkgs/<name>-<version>/package`, serve the repo
-  (`python3 -m http.server 8123`), `node tests/phase1.test.cjs <dir> http://localhost:8123/index.html [shots dir]`.
+  `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`, `node tests/pose.test.mjs` (needs npm install in tools/parts:
+  tools/parts/kneeglb.mjs reads knee.glb in Node).
+- Browser (IWER emulator): `npm pack three@0.176.0 iwer@2.8.0 three-mesh-bvh@0.9.1` into `<dir>/pkgs/<name>-<version>/package`,
+  serve the repo (`python3 -m http.server 8123`), `node tests/phase1.test.cjs <dir> http://localhost:8123/index.html
+  [shots dir]`, same for tests/phase2.test.cjs (scope, contact stop, positions, mirror on TOP / LOW, monitor).
   Playwright routes jsDelivr to those packs (the container cannot reach jsDelivr).

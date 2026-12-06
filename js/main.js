@@ -1,6 +1,10 @@
 // Kn33-box: knee arthroscopy box trainer (Meta Quest 3, WebXR passthrough). Phase 1: true knee (oks003) + headset
-// skeleton + rod calibration + box calibration + fulcrum lock; the knee sits in the box at its MRI pose, portals on AL / AM.
-// Borrowed, tested parts from Kn33-arthos (see CREDITS.md): xr, panel, settings, track, calibration, boxmode, boxmath, sdf.
+// skeleton + rod calibration + box calibration + fulcrum lock; the knee sits in the box, portals on AL / AM.
+// Phase 2: scope view (30° lens at the rod tip, light post = right stick) on a virtual OR monitor (left grip grabs it),
+// contact stop (the drawn rod stops on bone / cartilage / menisci: buzz, red edge, cartilage hits), 4 knee positions
+// (left stick press: 90°, extension, valgus, figure-of-4; femur + patella move, tibia + menisci stay).
+// Borrowed, tested parts from Kn33-arthos (see CREDITS.md): xr, panel, settings, track, calibration, boxmode, boxmath, sdf,
+// scope, optics, look, contact, contactmath, kneepose, posemath. js/kneeparts.js + js/posefit.js adapt them to this knee.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as S from './settings.js';
@@ -13,12 +17,18 @@ import { Debug, mm } from './debug.js';
 import { Knee } from './knee.js';
 import { mirrorPlace } from './kneemath.js';
 import { createMenu } from './menu.js';
+import { Scope, postClock } from './scope.js';
+import { KneeParts } from './kneeparts.js';
+import { Contact } from './contact.js';
+import { KneePose } from './kneepose.js';
+import { useShaft, shaftDir } from './posefit.js';
 
-export const APP_VERSION = '1.0';
+export const APP_VERSION = '2.0';
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; };
 S.load();
 S.settings.box.on = true;                      // box mode is the only mode here
+S.settings.box.pose.level = false;             // this knee keeps its own MRI contact (LEVEL was for a lifted Sawbones condyle)
 
 // ---------- renderer, scene, desktop view ----------
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -68,12 +78,30 @@ const box = new BoxMode({ scene, rod, probe: null, rodMount, probeMount,
   },
   headPos: () => camera.getWorldPosition(new THREE.Vector3()).toArray(),
   tibia: () => knee.tibia(),
-  kneeSDF: () => null,                           // phase 2: contact stop
+  poseTurn: () => kneePose.turn,                 // figure-of-4 without a LOW hole: the whole knee turns toward TOP
+  poseId: () => (kneePose.canPose() ? S.settings.box.pose.id : 'flex90'),   // which hole pair the knee lies on
+  // contact stop: the knee's surfaces in its own frame (bone + cartilage + patella; menisci; which tissue), or null
+  kneeSDF: () => (contact.notReady() ? null : { toScan: kneeToScan, hard: contact.hardDist, men: (x, y, z) => parts.menDist(x, y, z), tissue: p => contact.tissue(p) }),
   frozen: () => rodTrack.frozen,
   pulse: (role, k, ms) => xr.pulse(role, k, ms), changed: () => {} });
 // left knee: the same placement through a mirror (js/kneemath.js). Wraps box.kneeT so the overlay, texts and checks use it too.
 const rightKneeT = box.kneeT.bind(box);
 box.kneeT = () => { const p = rightKneeT(); return p && S.settings.box.side === 'left' ? mirrorPlace(p, box.frame) : p; };
+
+// ---------- phase 2: scope, contact, knee positions ----------
+const parts = new KneeParts(knee);              // this knee with the interface the copied files expect
+const scope = new Scope({ renderer, scene, rod });   // camera + light at the rod tip, picture on the OR monitor
+scope.onTouch = () => xr.pulse('right', 0.5, 30);   // short buzz when the lens is held off bone
+const kneeToScan = new THREE.Matrix4();         // room -> knee frame (inverse of the placement), set every frame
+const contact = new Contact({ parts, hardDist: (x, y, z) => scope.hardDist(x, y, z), toScan: () => (knee.place ? kneeToScan : null),
+  probe: null, probeOK: () => false, rod, scopeOK: () => rodMount.visible && !rodTrack.frozen, haptic: (role, k, ms) => xr.pulse(role, k, ms) });
+const kneePose = new KneePose(parts);
+/** Build the position model once (SDF loaded), with the real femoral shaft axis (js/posefit.js useShaft). */
+function poseModel() {
+  if (kneePose.model || kneePose.err || !kneePose.canPose()) return;
+  const m = kneePose.build(), n = knee.man.numbers;
+  if (m) useShaft(m, shaftDir(knee.man.tibia, n.mriFlexionDeg, n.femurCoronalDeg));
+}
 
 // ---------- panel ----------
 const debug = new Debug($('debug'));
@@ -82,7 +110,8 @@ const tipText = () => {
   const d = knee.hardDist(rod.tipWorld(new THREE.Vector3()).toArray());
   return d === null ? 'Rod tip: knee not placed yet' : d >= 0 ? `Rod tip to bone / cartilage: ${(d * 1000).toFixed(1)} mm` : `Rod tip INSIDE bone by ${(-d * 1000).toFixed(1)} mm`;
 };
-const menu = createMenu({ S, calib, box, knee, tipText, debugLines: () => debug.text().slice(0, 3),
+const menu = createMenu({ S, calib, box, knee, tipText, debugLines: () => debug.text().slice(0, 3), scope, kneePose, contact,
+  monitorHere: () => monitorHere(), monitorText: () => monitorText(), applyScope: () => { scope.applySettings(); S.changed(); },
   setSide: side => { S.settings.box.side = side; S.changed(); refreshPage(); },
   cycleLook: () => { const L = ['solid', 'see', 'off']; S.settings.kneeLook = L[(L.indexOf(S.settings.kneeLook) + 1) % 3]; S.changed(); } });
 menu.panel.mesh.visible = false;
@@ -90,6 +119,67 @@ scene.add(menu.panel.mesh);
 xr.onXButton = () => placeInFront(menu.panel.mesh, 0.55, 0.28, 0.12);
 xr.onRightTrigger = () => { if (menu.tab() === 'rod') calib.trigger(); else if (menu.tab() === 'box') box.trigger(); };
 xr.onAButton = () => { if (menu.tab() === 'rod') calib.next(); else if (menu.tab() === 'box') box.aButton(); };
+xr.onLeftStick = () => { kneePose.next(); xr.pulse('left', 0.3, 30); };   // next knee position
+
+// ---------- the OR monitor: saved in the box frame (comes back with the box), else in the room ----------
+const monitor = scope.monitor;
+let grab = null;   // left controller holding the monitor: { s, off: monitor position in the controller frame }
+const boxMatrix = () => { const f = box.frame; return f && new THREE.Matrix4().makeBasis(new THREE.Vector3(...f.x), new THREE.Vector3(...f.y), new THREE.Vector3(...f.z)).setPosition(...f.origin); };
+function saveMonitor() {
+  const m = S.settings.scope.monitor, B = boxMatrix();
+  monitor.updateMatrixWorld();
+  let M = monitor.matrixWorld.clone();
+  m.rel = B ? 'box' : 'room';
+  if (B) M = B.invert().multiply(M);
+  const p = new THREE.Vector3(), q = new THREE.Quaternion();
+  M.decompose(p, q, new THREE.Vector3());
+  m.p = p.toArray().map(x => +x.toFixed(5)); m.q = q.toArray().map(x => +x.toFixed(6)); m.has = true;
+  S.changed();
+}
+/** Put the monitor at its saved place. False if there is none (or it needs the box, not there yet). */
+function loadMonitor() {
+  const m = S.settings.scope.monitor, B = boxMatrix();
+  if (!m.has || (m.rel !== 'room' && !B)) return false;
+  const M = new THREE.Matrix4().compose(new THREE.Vector3(...m.p), new THREE.Quaternion(...m.q).normalize(), new THREE.Vector3(1, 1, 1));
+  if (m.rel !== 'room') M.premultiply(B);
+  M.decompose(monitor.position, monitor.quaternion, new THREE.Vector3());   // the size (scale) stays
+  return true;
+}
+function monitorHere() { placeInFront(monitor, 1.0, -0.25, 0); saveMonitor(); }
+function monitorText() {
+  const m = S.settings.scope.monitor;
+  if (!m.has) return 'Monitor: not saved (it shows in front of you). Left grip on it = move it.';
+  return m.rel === 'room' ? 'Monitor: saved in the room. Left grip on it = move it.' : 'Monitor: saved next to the box (comes back with it). Left grip = move.';
+}
+// left grip button with the left laser on the monitor: grab it; let go: save
+xr.onLeftSqueeze = (down, s) => {
+  if (!down) { if (grab) { grab = null; saveMonitor(); } return; }
+  if (!monitor.visible) return;
+  xr.raycaster.setFromXRController(s.ctrl);
+  if (!xr.raycaster.intersectObjects(scope.grabMeshes, false).length) return;
+  s.ctrl.updateMatrixWorld();
+  grab = { s, off: s.ctrl.worldToLocal(monitor.position.clone()) };
+  xr.pulse('left', 0.4, 40);
+};
+/** While held: the monitor moves with the left controller, stays upright and faces me. */
+function dragMonitor() {
+  if (!grab.s.source) { grab = null; saveMonitor(); return; }
+  const p = grab.s.ctrl.localToWorld(grab.off.clone()), head = camera.getWorldPosition(new THREE.Vector3());
+  monitor.position.copy(p);
+  monitor.lookAt(head.x, p.y, head.z);
+}
+/** Warnings and live numbers for the monitor corners. */
+function updateScopeInfo() {
+  scope.rodLost = !rodMount.visible || rodTrack.frozen;
+  scope.lostText = rodTrack.frozen ? 'Scope tracking lost' : '';
+  const c = calib.store();
+  scope.warn = !(c.hasTip && c.hasAxis) ? ['Rod not', 'calibrated'] : !box.frame ? ['Box not', 'calibrated'] : !knee.place ? ['Knee not', 'placed'] : [];
+  scope.contactLines = [...contact.monitorLines(), ...box.monitorLines()];   // scope sheath scuffs; pushing + cartilage hits
+  if (contact.flash) scope.warn.unshift(contact.flash);
+  if (box.flash) scope.warn.unshift(box.flash);
+  scope.warn.push(...box.portalWarn());   // the rod is in a hole that is not a portal in this position
+  scope.drawInfo();
+}
 
 /** Put an object in front of the headset (metres: forward, to the left, down), upright and facing me. */
 function placeInFront(obj, fwd, left, down) {
@@ -132,6 +222,10 @@ S.onChange(() => { xr.showModels(S.settings.showControllers); });
 
 knee.load(status).then(man => {
   S.settings.box.portals = { al: [...man.portalsMM.al], am: [...man.portalsMM.am] };   // the true knee's portals (not a setting)
+  parts.build();                                 // the scope's wet copy of the knee
+  scope.setKnee({ meshes: [], group: knee.group, model: knee.group });   // follows the drawn knee (box placement, mirror)
+  scope.setParts(parts);
+  scope.prewarm().catch(err => console.warn('scope prewarm', err));      // compile its shaders before MR
   refreshPage();
   knee.sdfPromise.then(s => status(s ? 'Ready. Put on the headset and press Enter MR.' : 'Knee loaded (distance fields failed: tip distance off).'));
   $('loading').hidden = true;
@@ -156,6 +250,7 @@ renderer.xr.addEventListener('sessionstart', () => {
   portalMarks.visible = false;
   knee.apply(null);
   menu.panel.mesh.visible = true;
+  monitor.visible = true; grab = null;
   menu.setTab(calib.store().hasTip && calib.store().hasAxis ? 'box' : 'rod');
   placeFrames = 10;                              // wait until the headset pose is known, then place the panel
   xr.showModels(S.settings.showControllers);
@@ -164,6 +259,7 @@ renderer.xr.addEventListener('sessionstart', () => {
 renderer.xr.addEventListener('sessionend', () => {
   scene.background = BG;
   menu.panel.mesh.visible = false;
+  monitor.visible = false; grab = null;
   rodMount.visible = false;
   if (calib.isRecording()) calib.stop();
   box.sessionEnd();
@@ -184,18 +280,34 @@ renderer.setAnimationLoop(time => {
     if (rodTrack.change === 'lost') xr.pulse('right', 0.8, 120); else if (rodTrack.change === 'back') xr.pulse('right', 0.3, 40);
     box.update(t);                               // calibration samples + fulcrum lock (rod forced through its hole)
     rod.setLost(rodTrack.frozen);
+    if (scope.turnPost(xr.rightStickX, dt)) S.changed();   // right thumbstick X = light post (saved when let go)
     calib.update(t);                             // records the raw grip while a rod calibration step runs
     box.updateAnchor(renderer.xr.getFrame(), renderer.xr.getReferenceSpace());
-    knee.apply(box.kneeT(), S.settings.kneeLook); // knee in the box at its MRI pose (null until the box is calibrated)
-    box.afterKnee(dt);                           // overlay (contact stop comes in phase 2)
-    if (placeFrames > 0 && --placeFrames === 0) placeInFront(menu.panel.mesh, 0.55, 0.28, 0.12);
+    poseModel();
+    kneePose.update(t);                          // knee position (femur + patella), animated ~1 s
+    knee.apply(box.kneeT(), S.settings.kneeLook); // knee in the box (null until the box is calibrated)
+    if (knee.place) kneeToScan.copy(knee.group.matrix).invert();
+    box.afterKnee(dt);                           // contact stop: the drawn rod slides back to the surface; then the overlay
+    scope.redEdge = box.redEdge();               // red edge of the scope picture while pushing
+    if (placeFrames > 0 && --placeFrames === 0) {
+      placeInFront(menu.panel.mesh, 0.55, 0.28, 0.12);
+      if (!loadMonitor()) placeInFront(monitor, 1.0, -0.25, 0);
+    }
+    if (grab) dragMonitor();
+    else if (placeFrames === 0 && S.settings.scope.monitor.rel === 'box' && S.settings.scope.monitor.has) loadMonitor();   // follows the box
+    scope.render(dt);                            // the arthroscope picture, before the headset view
+    contact.update(dt);                          // scope sheath on cartilage = scuff
     if (debug.tick(dt)) {
       debug.set('rod', rodMount.visible ? `Rod tip ${mm(rod.tipWorld(tmp))} · ${rodTrack.stateText()}` : `Rod: ${rodTrack.stateText()}`);
-      debug.set('box', box.depthLine('scope'));
+      debug.set('box', `${box.depthLine('scope')} · ${box.contactLine('scope')}`);
+      const sc = S.settings.scope, f1 = x => (x === null || !Number.isFinite(x) ? '—' : x.toFixed(1));
+      debug.set('scope', `Scope ${sc.on ? 'on' : 'off'} ${sc.lensDeg}° post ${postClock(sc.postDeg)} · lens ${f1(scope.lensMM)} mm${scope.clamped ? ' TOUCHING' : ''}${scope.outside ? ' OUTSIDE' : ''}`);
+      updateScopeInfo();
     }
     menu.panel.draw();
   } else if (debug.tick(dt)) { debug.set('mode', 'Desktop view (drag to turn the knee)'); debug.show(); }
   renderer.render(scene, camera);
 });
 
-window.__app = { THREE, S, settings: S.settings, scene, camera, renderer, xr, rod, rodMount, rodTrack, calib, box, knee, menu, debug, APP_VERSION };
+window.__app = { THREE, S, settings: S.settings, scene, camera, renderer, xr, rod, rodMount, rodTrack, calib, box, knee, menu, debug,
+  parts, scope, monitor, contact, kneePose, kneeToScan, updateScopeInfo, APP_VERSION };
