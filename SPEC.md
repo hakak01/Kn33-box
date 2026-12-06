@@ -70,11 +70,29 @@ It is mirrored to a right knee; a right/left setting draws either.
   lateral rolls back, medial stays. Laxity valgus / varus: 3.0/3.2, 5.5/3.6, 6.2/5.1, 7.7/7.4° at 0/30/60/90°.
 - Open: laxity from the real laxity runs (006, 008/009, 012, 014) if the user uploads them.
 
-### Phase 3 — soft tissue, probe, drill, tour
-- Soft tissue built around THIS knee (copy tools/parts/isosurf.mjs, soft.mjs, js/soft.js): synovium, suprapatellar pouch,
-  infrapatellar fat pad, medial plica, ligamentum mucosum.
-- Probe hook on the left controller (probe.js, probemath.js, shaftcal.js), triangulation drill (tri.js, trimath.js),
-  diagnostic tour (tour.js, tourmath.js: stops rebuilt for this knee).
+### Phase 3 — soft tissue, probe, drill, tour: BUILT (v3.0)
+- Soft tissue (tools/parts/soft.mjs, copied from Kn33-arthos and rebuilt around THIS knee in its MRI pose; isosurf.mjs
+  copied): one implicit surface = bones grown by a standoff (femur 7–9 mm, attached above the posterior condyles and at
+  the pouch top; tibia 6 mm, attached 13–22 mm below the joint; patella at its equator; menisci 3 mm), front compartment,
+  minus a lobulated infrapatellar fat pad; surface nets 1 mm, smoothed, 40,000 triangles. Suprapatellar pouch to 40 mm
+  above the patella. Medial plica (81 mm, ≤ 7 mm wide, 1.9 mm off the condyle), ligamentum mucosum (31 mm, ACL tibial end
+  to the fat pad, 3 mm clear of the cruciates), 18 fronds. models/knee/soft.glb + soft.json + soft_cavity.bin (cavity and
+  fat pad fields, 2 mm grid). js/soft.js copied (scope layer only, scope / probe push tissue aside, red-out).
+- Bending (js/softfollow.js, js/kneeparts.js): weights tibia / femur / patella = 1 / distance (inside a bone: that bone;
+  menisci = tibia); moved = partial(F, wF + wP) · partial(Q, wP / (wF + wP)), Q = femur -> patella; tables of 128 steps
+  about the flexion axis point. Synovium weights smoothed (80 rounds, bone-attached points fixed), fronds whole, mucosum
+  along its band. When the knee stops: free points inside bone go out to 0.3 mm (gradient, else back toward the tibia
+  position). restPoint (posed -> as built) is corrected until followPoint(restPoint(q)) = q. Direction check: the fat pad
+  moves up and back with flexion (Okita 2020: it moves antero-inferiorly from 30° to 0°).
+- Probe hook on the LEFT controller (probe.js, probemath.js, shaftcal.js copied; Probe page): tip calibration, hook
+  direction, in-scope drawing, contact counts, AM hole fulcrum.
+- Drill (tri.js, trimath.js copied; DRILL rebuilt): lateral femoral condyle, medial femoral condyle, MM anterior horn,
+  lateral wall of the notch, lateral meniscus body (all at 90°; scope AL, probe AM; reach 3 mm).
+- Tour (tour.js, tourmath.js copied; STOPS rebuilt with tools/parts/targets.mjs = scored scope placements through the
+  site's AL hole): extension (PF joint, trochlea), valgus (medial condyle + plateau, MM horns), 90° (notch + ACL, PCL),
+  figure-of-4 (lateral condyle + plateau, LM body, LM back part). The popliteus hiatus is not seen from AL in this rigid
+  model, so the last stop is named "Lateral meniscus, back part".
+- Tests: tests/soft.test.mjs, tests/phase3.test.cjs (9 of 9 stops, 5 of 5 targets, 0 tissue points in bone at 90°).
 
 ### Phase 4 — headset test list, then fixes
 ### Later — meniscal tears, ACL cases

@@ -3,8 +3,12 @@
 // Phase 2: scope view (30° lens at the rod tip, light post = right stick) on a virtual OR monitor (left grip grabs it),
 // contact stop (the drawn rod stops on bone / cartilage / menisci: buzz, red edge, cartilage hits), 4 knee positions
 // (left stick press: 90°, extension, valgus, figure-of-4; femur + patella move, tibia + menisci stay).
+// Phase 3: soft tissue around this knee (synovium + pouch + fat pad, medial plica, ligamentum mucosum, fronds: bends away
+// from the scope and with the knee positions), probe hook on the LEFT controller (calibration: left trigger on the Probe
+// page; shaft by 2 touches with the scope tip), triangulation drill (5 targets) and a timed 9-stop diagnostic tour.
 // Borrowed, tested parts from Kn33-arthos (see CREDITS.md): xr, panel, settings, track, calibration, boxmode, boxmath, sdf,
-// scope, optics, look, contact, contactmath, kneepose, posemath. js/kneeparts.js + js/posefit.js adapt them to this knee.
+// scope, optics, look, contact, contactmath, kneepose, posemath, soft, probe, probemath, shaftcal, tri, trimath, tour,
+// tourmath. js/kneeparts.js + js/posefit.js + js/softfollow.js adapt them to this knee.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as S from './settings.js';
@@ -22,8 +26,12 @@ import { KneeParts } from './kneeparts.js';
 import { Contact } from './contact.js';
 import { KneePose } from './kneepose.js';
 import { useShaft, shaftDir, poseParams, useTable } from './posefit.js';
+import { Probe } from './probe.js';
+import { ShaftCal } from './shaftcal.js';
+import { Triangulation } from './tri.js';
+import { Tour } from './tour.js';
 
-export const APP_VERSION = '2.1';
+export const APP_VERSION = '3.0';
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; };
 S.load();
@@ -63,15 +71,25 @@ const deskPlace = () => ({ R: S.settings.box.side === 'left' ? [-1, 0, 0, 0, 1, 
 const xr = new XRSystem(renderer, scene, () => [menu.panel]);
 const rod = new Rod();
 const rodMount = new THREE.Group(); rodMount.visible = false; rodMount.add(rod.group); scene.add(rodMount);
-const probeMount = new THREE.Group(); probeMount.visible = false;   // phase 3 (probe hook): stays hidden now
-const rodTrack = new InstrumentTrack('Scope', rodMount);
-const trustedGrip = () => { const s = xr.right; return s && rodTrack.src === s ? rodTrack.trusted(S.settings.track.guard) : null; };
+const probe = new Probe();                      // phase 3: probe hook on the LEFT controller (true scale, also in the scope picture)
+const probeMount = new THREE.Group(); probeMount.visible = false; probeMount.add(probe.group); scene.add(probeMount);
+const rodTrack = new InstrumentTrack('Scope', rodMount), probeTrack = new InstrumentTrack('Probe', probeMount);
+/** Raw grip of a hand ('right' scope, 'left' probe) while its tracking is trusted, else null. */
+const trustedGrip = (role = 'right') => { const tr = role === 'right' ? rodTrack : probeTrack, s = xr[role]; return s && tr.src === s ? tr.trusted(S.settings.track.guard) : null; };
 const calib = new Calibrator({
   rawGrip: trustedGrip, tipWorld: v => rod.tipWorld(v), dirWorld: v => rod.dirWorld(v),
   haptic: (k, ms) => xr.pulse('right', k, ms), onChange: () => {},
 });
-const box = new BoxMode({ scene, rod, probe: null, rodMount, probeMount,
-  scopeTip: () => { const g = trustedGrip(); return g ? rod.tipLocal(new THREE.Vector3()).applyQuaternion(g.quaternion).add(g.position) : null; },
+// probe calibration: the SAME steps and code as the scope (tip pivot, shaft direction, wander test), on the LEFT hand
+const probeCal = new Calibrator({ store: () => S.settings.probe, label: 'Probe', hand: () => 'LEFT',
+  rawGrip: () => trustedGrip('left'), tipWorld: v => probe.tipWorld(v), dirWorld: v => probe.dirWorld(v),
+  haptic: (k, ms) => xr.pulse('left', k, ms), onChange: () => {} });
+const scopeTipRaw = () => { const g = trustedGrip(); return g ? rod.tipLocal(new THREE.Vector3()).applyQuaternion(g.quaternion).add(g.position) : null; };
+// probe shaft direction without a tube: two touches on the probe shaft with the scope tip (right trigger)
+const shaft = new ShaftCal({ scopeTip: scopeTipRaw, probeGrip: () => trustedGrip('left'), haptic: (k, ms) => xr.pulse('right', k, ms), onChange: () => {} });
+const probeLive = () => S.settings.probe.on && probeMount.visible && !probeTrack.frozen;
+const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
+  scopeTip: scopeTipRaw,
   scopeLine: () => {                             // swing calibration: raw rod line (handle a, direction d, length L)
     const g = trustedGrip(); if (!g) return null;
     rod.apply();
@@ -85,7 +103,7 @@ const box = new BoxMode({ scene, rod, probe: null, rodMount, probeMount,
   poseId: () => (kneePose.canPose() ? S.settings.box.pose.id : 'flex90'),   // which hole pair the knee lies on
   // contact stop: the knee's surfaces in its own frame (bone + cartilage + patella; menisci; which tissue), or null
   kneeSDF: () => (contact.notReady() ? null : { toScan: kneeToScan, hard: contact.hardDist, men: (x, y, z) => parts.menDist(x, y, z), tissue: p => contact.tissue(p) }),
-  frozen: () => rodTrack.frozen,
+  frozen: role => (role === 'left' ? probeTrack : rodTrack).frozen,
   pulse: (role, k, ms) => xr.pulse(role, k, ms), changed: () => {} });
 // left knee: the same placement through a mirror (js/kneemath.js). Wraps box.kneeT so the overlay, texts and checks use it too.
 const rightKneeT = box.kneeT.bind(box);
@@ -97,7 +115,12 @@ const scope = new Scope({ renderer, scene, rod });   // camera + light at the ro
 scope.onTouch = () => xr.pulse('right', 0.5, 30);   // short buzz when the lens is held off bone
 const kneeToScan = new THREE.Matrix4();         // room -> knee frame (inverse of the placement), set every frame
 const contact = new Contact({ parts, hardDist: (x, y, z) => scope.hardDist(x, y, z), toScan: () => (knee.place ? kneeToScan : null),
-  probe: null, probeOK: () => false, rod, scopeOK: () => rodMount.visible && !rodTrack.frozen, haptic: (role, k, ms) => xr.pulse(role, k, ms) });
+  probe, probeOK: probeLive, rod, scopeOK: () => rodMount.visible && !rodTrack.frozen, haptic: (role, k, ms) => xr.pulse(role, k, ms) });
+scope.probePoints = () => (probeLive() && S.settings.probe.inScope ? probe.pointsWorld() : null);   // the hook in the picture, pushes tissue
+// phase 3: triangulation drill (probe tip in the picture, 5 targets) and the timed diagnostic tour (9 stops)
+const tri = new Triangulation({ parts, scope, probe, rod, contact, probeOK: probeLive, scopeOK: () => rodMount.visible && !rodTrack.frozen,
+  toScan: () => (knee.place ? kneeToScan : null), haptic: (role, k, ms) => xr.pulse(role, k, ms) });
+const tour = new Tour({ parts, scope, haptic: (k, ms) => xr.pulse('right', k, ms), scuffs: () => contact.total() });
 const kneePose = new KneePose(parts);
 /** Build the position model once (SDF loaded), with the real femoral shaft axis (js/posefit.js useShaft). */
 function poseModel() {
@@ -132,14 +155,27 @@ const tipText = () => {
   return d === null ? 'Rod tip: knee not placed yet' : d >= 0 ? `Rod tip to bone / cartilage: ${(d * 1000).toFixed(1)} mm` : `Rod tip INSIDE bone by ${(-d * 1000).toFixed(1)} mm`;
 };
 const menu = createMenu({ S, calib, box, knee, tipText, debugLines: () => debug.text().slice(0, 3), scope, kneePose, contact,
+  probeCal, shaft, tri, tour, parts,
   monitorHere: () => monitorHere(), monitorText: () => monitorText(), applyScope: () => { scope.applySettings(); S.changed(); },
   setSide: side => { S.settings.box.side = side; S.changed(); refreshPage(); },
   cycleLook: () => { const L = ['solid', 'see', 'off']; S.settings.kneeLook = L[(L.indexOf(S.settings.kneeLook) + 1) % 3]; S.changed(); } });
 menu.panel.mesh.visible = false;
 scene.add(menu.panel.mesh);
 xr.onXButton = () => placeInFront(menu.panel.mesh, 0.55, 0.28, 0.12);
-xr.onRightTrigger = () => { if (menu.tab() === 'rod') calib.trigger(); else if (menu.tab() === 'box') box.trigger(); };
-xr.onAButton = () => { if (menu.tab() === 'rod') calib.next(); else if (menu.tab() === 'box') box.aButton(); };
+// right trigger / A act on the page shown: Rod (calibration), Box, Probe (shaft touches), Drill (start / skip), Tour (start / skip)
+xr.onRightTrigger = () => {
+  const tab = menu.tab();
+  if (tab === 'rod') calib.trigger(); else if (tab === 'box') box.trigger();
+  else if (tab === 'probe') { if (shaft.active()) shaft.trigger(); }
+  else if (tab === 'drill') tri.start(); else if (tab === 'tour') tour.trigger();
+};
+xr.onAButton = () => {
+  const tab = menu.tab();
+  if (tab === 'rod') calib.next(); else if (tab === 'box') box.aButton();
+  else if (tab === 'probe') { if (shaft.active()) shaft.cancel(); else probeCal.next(); }
+  else if (tab === 'drill') tri.skip(); else if (tab === 'tour') tour.skip();
+};
+xr.onLeftTrigger = () => { if (menu.tab() === 'probe' && !shaft.active()) probeCal.trigger(); };   // probe calibration steps
 xr.onLeftStick = () => { kneePose.next(); xr.pulse('left', 0.3, 30); };   // next knee position
 
 // ---------- the OR monitor: saved in the box frame (comes back with the box), else in the room ----------
@@ -175,7 +211,7 @@ function monitorText() {
 // left grip button with the left laser on the monitor: grab it; let go: save
 xr.onLeftSqueeze = (down, s) => {
   if (!down) { if (grab) { grab = null; saveMonitor(); } return; }
-  if (!monitor.visible) return;
+  if (!monitor.visible || box.cur.probe.id) return;   // probe in a hole: a squeeze is the probe grip, not a grab
   xr.raycaster.setFromXRController(s.ctrl);
   if (!xr.raycaster.intersectObjects(scope.grabMeshes, false).length) return;
   s.ctrl.updateMatrixWorld();
@@ -244,6 +280,8 @@ S.onChange(() => { xr.showModels(S.settings.showControllers); });
 knee.load(status).then(man => {
   S.settings.box.portals = { al: [...man.portalsMM.al], am: [...man.portalsMM.am] };   // the true knee's portals (not a setting)
   parts.build();                                 // the scope's wet copy of the knee
+  parts.loadSoft().then(ok => { if (ok) { tri.prepare(); if (kneePose.cur) kneePose.solve(kneePose.cur, false); } })   // phase 3 soft tissue
+    .catch(err => console.warn('soft tissue not loaded', err));
   scope.setKnee({ meshes: [], group: knee.group, model: knee.group });   // follows the drawn knee (box placement, mirror)
   scope.setParts(parts);
   scope.prewarm().catch(err => console.warn('scope prewarm', err));      // compile its shaders before MR
@@ -266,7 +304,7 @@ renderer.xr.addEventListener('sessionstart', () => {
   scene.background = null;                       // passthrough: the real room shows behind
   controls.enabled = false;
   box.sessionStart(renderer.xr.getSession());    // the saved box comes back by its Quest anchor
-  rodTrack.reset();
+  rodTrack.reset(); probeTrack.reset();
   debug.lines.delete('mode');
   portalMarks.visible = false;
   knee.apply(null);
@@ -281,8 +319,9 @@ renderer.xr.addEventListener('sessionend', () => {
   scene.background = BG;
   menu.panel.mesh.visible = false;
   monitor.visible = false; grab = null;
-  rodMount.visible = false;
+  rodMount.visible = false; probeMount.visible = false;
   if (calib.isRecording()) calib.stop();
+  if (probeCal.isRecording()) probeCal.stop();
   box.sessionEnd();
   if (saved) { camera.position.copy(saved.pos); camera.quaternion.copy(saved.quat); }
   controls.enabled = true;
@@ -291,7 +330,7 @@ renderer.xr.addEventListener('sessionend', () => {
 });
 
 // ---------- frame loop ----------
-const clock = new THREE.Clock(), tmp = new THREE.Vector3();
+const clock = new THREE.Clock(), tmp = new THREE.Vector3(), tmpL = new THREE.Vector3();
 renderer.setAnimationLoop(time => {
   const dt = Math.min(clock.getDelta(), 0.1), t = time / 1000;
   if (renderer.xr.isPresenting) {
@@ -299,10 +338,16 @@ renderer.setAnimationLoop(time => {
     rod.apply();
     rodTrack.update(xr.right, { emulated: false, tipLocal: rod.tipLocal(tmp), filter: S.settings.filter, guard: S.settings.track.guard, show: true, dt, t });
     if (rodTrack.change === 'lost') xr.pulse('right', 0.8, 120); else if (rodTrack.change === 'back') xr.pulse('right', 0.3, 40);
+    probe.apply();                               // phase 3: the probe hook follows the LEFT grip (own smoothing + guard)
+    probeTrack.update(xr.left, { emulated: false, tipLocal: probe.tipLocal(tmpL), filter: S.settings.probeFilter, guard: S.settings.track.guard, show: S.settings.probe.on, dt, t });
+    if (probeTrack.change === 'lost') xr.pulse('left', 0.8, 120); else if (probeTrack.change === 'back') xr.pulse('left', 0.3, 40);
+    probe.setLost(probeTrack.frozen);
+    xr.leftLaserAlways = !S.settings.probe.on;   // probe in the left hand: its laser shows only on a panel
     box.update(t);                               // calibration samples + fulcrum lock (rod forced through its hole)
     rod.setLost(rodTrack.frozen);
     if (scope.turnPost(xr.rightStickX, dt)) S.changed();   // right thumbstick X = light post (saved when let go)
     calib.update(t);                             // records the raw grip while a rod calibration step runs
+    probeCal.update(t); shaft.update();          // probe calibration steps, shaft touches
     box.updateAnchor(renderer.xr.getFrame(), renderer.xr.getReferenceSpace());
     poseModel();
     stickFlexion(dt);                            // left stick up / down = flexion
@@ -318,10 +363,14 @@ renderer.setAnimationLoop(time => {
     if (grab) dragMonitor();
     else if (placeFrames === 0 && S.settings.scope.monitor.rel === 'box' && S.settings.scope.monitor.has) loadMonitor();   // follows the box
     scope.render(dt);                            // the arthroscope picture, before the headset view
-    contact.update(dt);                          // scope sheath on cartilage = scuff
+    contact.update(dt);                          // probe tip / hook / shaft and scope sheath on cartilage = scuff
+    parts.showSoft();                            // soft tissue on / off (Knee page)
+    tri.update(); tour.update(dt);               // drill + tour (after the scope picture of this frame)
+    scope.tourLines = tour.state === 'run' ? tour.monitorLines() : [...tri.monitorLines(), ...tour.monitorLines()];
     if (debug.tick(dt)) {
       debug.set('rod', rodMount.visible ? `Rod tip ${mm(rod.tipWorld(tmp))} · ${rodTrack.stateText()}` : `Rod: ${rodTrack.stateText()}`);
       debug.set('box', `${box.depthLine('scope')} · ${box.contactLine('scope')}`);
+      debug.set('probe', S.settings.probe.on ? (probeMount.visible ? `Probe tip ${mm(probe.tipWorld(tmp))} · ${probeTrack.stateText()} · ${box.depthLine('probe')}` : `Probe: ${probeTrack.stateText()}`) : 'Probe: off');
       const sc = S.settings.scope, f1 = x => (x === null || !Number.isFinite(x) ? '—' : x.toFixed(1));
       debug.set('scope', `Scope ${sc.on ? 'on' : 'off'} ${sc.lensDeg}° post ${postClock(sc.postDeg)} · lens ${f1(scope.lensMM)} mm${scope.clamped ? ' TOUCHING' : ''}${scope.outside ? ' OUTSIDE' : ''}`);
       updateScopeInfo();
@@ -332,4 +381,4 @@ renderer.setAnimationLoop(time => {
 });
 
 window.__app = { THREE, S, settings: S.settings, scene, camera, renderer, xr, rod, rodMount, rodTrack, calib, box, knee, menu, debug,
-  parts, scope, monitor, contact, kneePose, kneeToScan, updateScopeInfo, APP_VERSION };
+  parts, scope, monitor, contact, kneePose, kneeToScan, updateScopeInfo, APP_VERSION, probe, probeMount, probeTrack, probeCal, shaft, tri, tour };

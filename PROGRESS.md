@@ -1,19 +1,26 @@
 # PROGRESS (short; older notes go to docs/archive.md)
 
-## Phase 2b — v2.1 (6 Dec 2026): knee motion from oks003's own robot data
+## Phase 3 — v3.0 (6 Dec 2026): soft tissue, probe, drill, tour
 Works (Node tests + headless Quest emulator; not yet on the real headset):
-- Phase 2 (scope, OR monitor, contact stop, positions, left-knee mirror) as in v2.0.
-- Femur moves along the robot's passive flexion path (registered to the MRI with the fiducial spheres; contact adjusted
-  per 5° row: height + tilt ≤ 1°): both compartments touch at every angle (overlap ≤ 0.15 mm). Any angle 0–90°.
-- Position page: Flexion (0/30/60/90, ±5°, LEFT stick up / down), Extension (robot 0°), Valgus stress, Figure-of-4 (laxity
-  from the robot laxity envelope). Patella follows (tendon length kept, on the trochlea). Menisci slide back (Vedi 1999)
-  and stay out of the femur. ACL, PCL, MCL (new), LCL (new) stay on their footprints, sag when slack.
-- Tests: knee, box, track, sdf, calibmath, pose, motion (new), phase1, phase2: all pass. docs/motion-report.md = the
-  numbers every 5° / 10°.
+- Soft tissue built around THIS knee in its MRI (straight) pose (tools/parts/soft.mjs -> models/knee/soft.glb, 45,244
+  triangles): synovium with suprapatellar pouch (40 mm above the patella) and infrapatellar fat pad (one surface), medial
+  plica (81 mm long, up to 7 mm wide), ligamentum mucosum (31 mm, 3 mm clear of the cruciates), 18 synovial fronds.
+  Scope picture only. Red-out: pink in the wall, yellow haze in the fat pad (soft_cavity.bin).
+- Bending: every tissue point follows tibia / femur / patella by its distance to each (js/softfollow.js); the pouch
+  stretches at 90°, the fat pad goes up and back with flexion. Free tissue pushed out of bone (0 points left inside at 90°).
+- Probe hook on the LEFT controller (Probe page: calibrate, hook direction, In scope); it pushes soft tissue aside.
+- Drill page: 5 targets (see with the scope, bring the probe tip into view, touch). Tour page: 9 stops, each in its
+  position (extension / valgus: knee on its back, TOP hole; 90°: AL; figure-of-4: on its side, LOW).
+- Tests: knee, box, track, sdf, calibmath, pose, motion, soft (new), phase1, phase2, phase3 (new): all pass. The test
+  reaches 9 of 9 tour stops and touches 5 of 5 drill targets.
 
-Next: Phase 3 (soft tissue, probe, drill, tour). Optional: laxity runs (006, 008/009, 012, 014) for measured laxity.
+Next: Phase 4 — headset test list, then fixes.
 
 Try on the headset:
-1. Box page: Use saved box. 2. Position page: tap Flexion, then push the LEFT stick up / down: the knee bends 0–90°.
-3. Tap 0° / 30° / 60° / 90°, Valgus, Figure-of-4: the femur, patella and menisci move; look in the scope on the monitor.
-4. Watch the panel line: tibial rotation, ligament lengths ("slack" = sagging).
+1. Box page: Use saved box. Knee page: Soft tissue ON.
+2. Probe page: hold the probe on the LEFT controller. Right trigger = start the probe calibration; follow the panel
+   (left trigger = record a step), as for the rod.
+3. Drill page: right trigger = start. Find the yellow ball with the scope, bring the probe tip into the picture, touch the
+   ball (green on the touch step). A = skip.
+4. Tour page: right trigger = start. Put the knee in the position the hint names (Position page), find the stop and hold
+   it in the middle of the picture for 1 s (Marker ON shows a green ball). A = skip.

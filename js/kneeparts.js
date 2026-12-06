@@ -7,14 +7,23 @@
 // - cartilageDist(p): distance to the nearest cartilage surface (BVH, three-mesh-bvh): is a contact on cartilage or bone?
 // - atlasMeshes / atlas.menisci: the inputs js/kneepose.js reads (femoral cartilage normals that pick the posterior
 //   condyles: js/posefit.js pickNormals); tibia frame = the knee frame (manifest).
-// - soft: no soft tissue yet (phase 3): a stub that does nothing.
+// - soft (phase 3): the soft tissue built around this knee (js/soft.js, models/knee/soft.glb: synovium + suprapatellar pouch
+//   + fat pad, medial plica, ligamentum mucosum, fronds), scope only. Built at the straight (MRI) pose; when the knee moves
+//   it bends with the bones (js/softfollow.js: tibia / femur / patella weights), then free tissue caught in bone is pushed
+//   back out. restPoint() = posed point -> as built (soft-tissue cavity field, red-out); followPoint() = a target as built ->
+//   where it is now (tour stops, drill targets: 'femur', 'patella', a part js/knee.js reshapes (menisci, ACL, PCL) or by distance).
 // Code in metres, knee frame (= the "scan frame" of the copied files).
 import * as THREE from 'three';
-import { MeshBVH } from 'three-mesh-bvh';
+import { MeshBVH, computeBoundsTree } from 'three-mesh-bvh';
 import { settings } from './settings.js';
 import { scopeLook, wetMaterial, mainAxis, applyLook, vesselTexture } from './optics.js';
 import { SCOPE_LAYER } from './scope.js';
 import { vertexNormals, pickNormals } from './posefit.js';
+import { Soft, SOFT_KEYS } from './soft.js';
+import { boneWeights, followTables, followPt, restPt, followArray, neighbours, smoothWeights, pieceWeights, lineWeightsW } from './softfollow.js';
+
+THREE.BufferGeometry.prototype.computeBoundsTree = computeBoundsTree;   // js/tri.js: rays against the soft tissue (BVH)
+const MODE = { synovium: 'smooth', medial_plica: 'raw', lig_mucosum: 'line', fronds: 'pieces' };
 
 const KIND = { femur: 'bone', tibia: 'bone', patella: 'bone', femoral_cartilage: 'cartilage', tibial_cartilage_m: 'cartilage',
   tibial_cartilage_l: 'cartilage', patellar_cartilage: 'cartilage', meniscus_m: 'meniscus', meniscus_l: 'meniscus',
@@ -30,8 +39,81 @@ export class KneeParts {
     this.atlasMeshes = {};         // js/kneepose.js inputs (plain arrays)
     this.atlas = null;
     this.bvh = {};                 // cartilage key -> MeshBVH
-    this.soft = { meshes: {}, cavity: null, loaded: false, update() {}, tissueAt() { return null; }, setLook() {} };
+    this.soft = new Soft();        // phase 3 soft tissue (bends away from the scope; follows the knee positions)
+    this.soft.restOf = p => this.restPoint(p[0], p[1], p[2]);
+    this.group.add(this.soft.group);
+    this.tables = null;            // partial-pose tables of this position (js/softfollow.js), or null = MRI pose
+    this.follow = {};              // soft part key -> { base, W, out (fixed: inside bone at rest) }
     this._sdf = null;
+  }
+
+  /** A point on a part js/knee.js reshapes (menisci slide, ACL / PCL blend): moved like its nearest vertex. */
+  meshPoint(key, p) {
+    const K = this.knee, base = (K.men[key] || K.follow[key] || {}).base;
+    if (!base) return p;                                     // not moved yet
+    const c = this._near || (this._near = {}), id = key + p.join();
+    if (c[id] === undefined) {
+      let best = Infinity, bi = 0;
+      for (let i = 0; i < base.length; i += 3) { const d = (base[i] - p[0]) ** 2 + (base[i + 1] - p[1]) ** 2 + (base[i + 2] - p[2]) ** 2; if (d < best) { best = d; bi = i; } }
+      c[id] = bi;
+    }
+    const i = c[id], cur = K.parts[key].geometry.attributes.position.array;
+    return [p[0] + cur[i] - base[i], p[1] + cur[i + 1] - base[i + 1], p[2] + cur[i + 2] - base[i + 2]];
+  }
+
+  /** Load the soft tissue (after build). Scope layer only; colours from settings.look. */
+  async loadSoft() {
+    if (!(await this.soft.load())) return false;
+    for (const m of Object.values(this.soft.meshes)) m.layers.set(SCOPE_LAYER);
+    this.soft.setLook(settings.look);
+    this.showSoft();
+    return true;
+  }
+
+  /** Soft tissue on / off (settings.soft.on, settings.parts.show[key]). */
+  showSoft() {
+    const show = settings.parts.show || {};
+    this.soft.group.visible = !!settings.soft.on;
+    for (const [k, m] of Object.entries(this.soft.meshes)) m.visible = show[k] !== false;
+  }
+
+  /** Signed distances (m) at a point as built: [tibia (+ menisci), femur, patella]. */
+  restDists(p) {
+    const F = this.knee.sdf.fields;
+    return [Math.min(F.tibia.dist(...p), F.menisci.dist(...p)), F.femur.dist(...p), F.patella.dist(...p)];
+  }
+  /** The same at a posed point (femur / patella read through their inverse moves, menisci with the slide undone). */
+  posedDists(p) {
+    const v1 = v.fromArray(p).applyMatrix4(this.knee.femInv).toArray(), v2 = v.fromArray(p).applyMatrix4(this.knee.patInv).toArray();
+    const F = this.knee.sdf.fields;
+    return [Math.min(F.tibia.dist(...p), this.knee.menField(...p)), F.femur.dist(...v1), F.patella.dist(...v2)];
+  }
+
+  /** Posed point -> where it was as built, [x, y, z] (the soft-tissue cavity / fat fields are as built). Same call as
+   *  Kn33-arthos js/parts.js restPoint(x, y, z). First guess with the weights at the posed point, then a few corrections
+   *  so followPoint(restPoint(q)) = q (within 0.1 mm). */
+  restPoint(x, y, z) {
+    const q = [x, y, z];
+    if (!this.tables || !this.knee.sdf) return q;
+    const p = restPt(this.tables, q, boneWeights(...this.posedDists(q)));
+    for (let k = 0; k < 6; k++) {
+      const f = followPt(this.tables, p, boneWeights(...this.restDists(p)));
+      const ex = q[0] - f[0], ey = q[1] - f[1], ez = q[2] - f[2];
+      if (ex * ex + ey * ey + ez * ez < 1e-8) break;
+      p[0] += ex; p[1] += ey; p[2] += ez;
+    }
+    return p;
+  }
+
+  /** Target point as built -> where it is now. follows: 'femur', 'patella', 'meniscus_m', 'meniscus_l', 'acl', 'pcl', or
+   *  nothing (by its distances to the bones, like the soft tissue). */
+  followPoint(p, follows) {
+    const K = this.knee;
+    if (follows === 'patella') return K.posed ? v.fromArray(p).applyMatrix4(K.patMat).toArray() : p;
+    if (follows === 'femur') return K.posed ? v.fromArray(p).applyMatrix4(K.femMat).toArray() : p;
+    if (follows && K.parts[follows]) return this.meshPoint(follows, p);
+    if (!this.tables || !K.sdf) return p;
+    return followPt(this.tables, p, boneWeights(...this.restDists(p)));
   }
 
   /** Make the scope copy (after knee.load). */
@@ -104,6 +186,8 @@ export class KneeParts {
    *  (js/knee.js setPose) and the scope copy takes the same matrices; the ligament fibre axes follow their bands. */
   setPose(F, P, pivot, settle = true) {
     this.knee.setPose(F, P, settle);
+    this.tables = F ? followTables(F, P || F, pivot || [0, 0.02, 0]) : null;
+    this.deformSoft(settle);
     for (const [key, m] of Object.entries(this.copies)) {
       m.matrix.copy(this.knee.parts[key].matrix); m.matrixWorldNeedsUpdate = true;
       const lig = m.material.userData.lig;
@@ -111,6 +195,85 @@ export class KneeParts {
     }
   }
 
+  /** Phase 3: bend the soft tissue with the bones (js/softfollow.js). settle = the knee has arrived: free tissue that
+   *  ended up in bone is pushed back out (0.3 mm), as in Kn33-arthos js/parts.js outOfBone. */
+  deformSoft(settle = true) {
+    if (!this.knee.sdf) return;
+    for (const key of SOFT_KEYS) {
+      const mesh = this.soft.meshes[key]; if (!mesh) continue;
+      const g = mesh.geometry;
+      let d = this.follow[key];
+      if (!d) {
+        if (!this.tables) continue;                          // never moved: nothing to put back
+        // soft.glb stores positions INTERLEAVED with its other vertex data: make them a plain x,y,z array first
+        if (g.attributes.position.isInterleavedBufferAttribute) g.setAttribute('position', g.attributes.position.clone());
+        d = this.follow[key] = this.followWeights(g, MODE[key]);
+      }
+      const pos = g.attributes.position, a = pos.array;
+      if (!this.tables) a.set(d.base);
+      else {
+        followArray(this.tables, d.base, d.W, a);
+        if (settle && MODE[key] !== 'line') this.outOfBone(a, d.fixed, d.base);
+      }
+      pos.needsUpdate = true;
+      g.computeVertexNormals();
+      if (g.boundsTree) g.boundsTree.refit();               // js/tri.js line-of-sight rays use it
+    }
+  }
+
+  /** Weights (tibia, femur, patella) per vertex of a soft part, as built. mode: 'smooth' (evened out over the sheet),
+   *  'raw', 'pieces' (one per piece), 'line' (from one end's weights to the other's). */
+  followWeights(g, mode) {
+    const base = g.attributes.position.array.slice(), n = base.length / 3, W = new Float32Array(3 * n), fixed = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      const dd = this.restDists([base[3 * i], base[3 * i + 1], base[3 * i + 2]]);
+      W.set(boneWeights(...dd), 3 * i);
+      fixed[i] = Math.min(...dd) <= 0 ? 1 : 0;                // attached (in bone as built): stays on its bone
+    }
+    if (mode === 'line') {
+      const { c, ax } = mainAxis(g), axis = { c: c.toArray(), ax: ax.toArray() };
+      const tOf = i => (base[3 * i] - axis.c[0]) * axis.ax[0] + (base[3 * i + 1] - axis.c[1]) * axis.ax[1] + (base[3 * i + 2] - axis.c[2]) * axis.ax[2];
+      let lo = 0, hi = 0;
+      for (let i = 1; i < n; i++) { if (tOf(i) < tOf(lo)) lo = i; if (tOf(i) > tOf(hi)) hi = i; }
+      const ends = [lo, hi].map(i => boneWeights(...this.restDists(base.slice(3 * i, 3 * i + 3))));
+      return { base, W: lineWeightsW(base, axis, ends).W, fixed };
+    }
+    if (mode === 'raw' || !g.index) return { base, W, fixed };
+    const nb = neighbours(g.index.array, n);
+    return { base, W: mode === 'pieces' ? pieceWeights(W, nb) : smoothWeights(W, nb, 80, fixed), fixed };
+  }
+
+  /** Signed distance (m) to the moved bones: tibia, femur (femInv), patella (patInv). */
+  boneDist(x, y, z) {
+    const B = this.knee.sdf.fields, f = this.knee.femInv.elements, m = this.knee.patInv.elements;
+    return Math.min(B.tibia.dist(x, y, z),
+      B.femur.dist(f[0] * x + f[4] * y + f[8] * z + f[12], f[1] * x + f[5] * y + f[9] * z + f[13], f[2] * x + f[6] * y + f[10] * z + f[14]),
+      B.patella.dist(m[0] * x + m[4] * y + m[8] * z + m[12], m[1] * x + m[5] * y + m[9] * z + m[13], m[2] * x + m[6] * y + m[10] * z + m[14]));
+  }
+  /** Moved free tissue vertices (flat x,y,z array) that ended inside bone go back out to 0.3 mm outside it: a few steps
+   *  along the distance gradient; a vertex still inside (caught where two bones meet) slides back toward where it was
+   *  built (base = staying with the tibia) until it is out. */
+  outOfBone(a, fixed, base) {
+    const GAP = 0.0003, h = 0.0005;
+    for (let i = 0; i < a.length; i += 3) {
+      if (fixed && fixed[i / 3]) continue;                   // attached to its bone: leave it
+      for (let it = 0; it < 3; it++) {
+        const x = a[i], y = a[i + 1], z = a[i + 2], d = this.boneDist(x, y, z);
+        if (d >= GAP) break;
+        const gx = this.boneDist(x + h, y, z) - this.boneDist(x - h, y, z), gy = this.boneDist(x, y + h, z) - this.boneDist(x, y - h, z), gz = this.boneDist(x, y, z + h) - this.boneDist(x, y, z - h);
+        const L = Math.hypot(gx, gy, gz);
+        if (!(L > 0)) break;
+        const k = (GAP - d) / L; a[i] += gx * k; a[i + 1] += gy * k; a[i + 2] += gz * k;
+      }
+      if (!base || this.boneDist(a[i], a[i + 1], a[i + 2]) >= 0) continue;
+      const x0 = a[i], y0 = a[i + 1], z0 = a[i + 2], dx = base[i] - x0, dy = base[i + 1] - y0, dz = base[i + 2] - z0;
+      for (let s = 0.05; s <= 1.0001; s += 0.05) {           // first point on the way back that is out of bone
+        const x = x0 + dx * s, y = y0 + dy * s, z = z0 + dz * s;
+        if (this.boneDist(x, y, z) >= GAP) { a[i] = x; a[i + 1] = y; a[i + 2] = z; break; }
+      }
+    }
+  }
+
   /** Wet look on/off + the tuned look (settings.look). */
-  setWet(on) { applyLook(Object.values(this.copies).map(m => m.material), settings.look, on); }
+  setWet(on) { applyLook(Object.values(this.copies).map(m => m.material), settings.look, on); this.soft.setLook(settings.look); }
 }

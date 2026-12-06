@@ -1,23 +1,27 @@
-// Kn33-box headset panel: 5 pages (Rod, Box, Scope, Position, Knee) on one canvas panel (js/panel.js). Short on purpose.
-// Buttons on a page call the app (main.js passes `a`). Right trigger / A act on the Rod / Box page shown (main.js).
+// Kn33-box headset panel: 8 pages (Rod, Box, Scope, Position, Knee, Probe, Drill, Tour) on one canvas panel (js/panel.js).
+// Buttons on a page call the app (main.js passes `a`). Right trigger / A act on the page shown (main.js); the LEFT trigger
+// records the probe calibration on the Probe page.
 import { Panel } from './panel.js';
 import { COLORS, calibSummary } from './calibration.js';
 import { postClock } from './scope.js';
 import { POSE_IDS, POSE_SHORT } from './posefit.js';
 import { HIT_STEPS } from './boxmode.js';
+import { probeSummary } from './probe.js';
+import { DRILL, REACH_STEPS } from './tri.js';
+import { STOPS } from './tour.js';
 
 const W = 600, H = 980, PX_PER_M = 1800;   // 0.33 m × 0.54 m in the room
 const T = (x, y, w, h, label, o = {}) => ({ type: 'label', x, y, w, h, label, ...o });
 const B = (x, y, w, h, label, onPress, o = {}) => ({ type: 'button', x, y, w, h, label, onPress, size: 22, ...o });
 
 /** a = { S, calib, box, knee, tipText(), setSide(s), cycleLook(), debugLines(), scope, kneePose, contact, monitorHere(), monitorText(),
- *  applyScope() } */
+ *  applyScope(), probeCal, shaft, tri, tour, parts } */
 const next = (list, x) => list[(list.indexOf(x) + 1) % list.length];   // next value of a button's list
 export function createMenu(a) {
   const { S, calib, box } = a;
   let tab = 'box';
-  const tabs = () => [['rod', 'Rod'], ['box', 'Box'], ['scope', 'Scope'], ['pose', 'Position'], ['knee', 'Knee']].map(([id, name], i) =>
-    B(20 + i * 114, 16, 108, 52, name, () => setTab(id), { active: () => tab === id, size: 22 }));
+  const tabs = () => [['rod', 'Rod'], ['box', 'Box'], ['scope', 'Scope'], ['pose', 'Pos'], ['knee', 'Knee'], ['probe', 'Probe'], ['drill', 'Drill'],
+    ['tour', 'Tour']].map(([id, name], i) => B(20 + i * 70, 16, 66, 52, name, () => setTab(id), { active: () => tab === id, size: 19 }));
   const common = () => [
     T(20, 880, 560, 30, 'X = panel here · hold B / Y = leave MR', { size: 20, color: '#8fb0b8' }),
     T(20, 905, 560, 70, () => a.debugLines().join('\n'), { size: 18, wrap: true, color: '#8fb0b8', lineHeight: 22 }),
@@ -70,6 +74,14 @@ export function createMenu(a) {
     }, { size: 21, wrap: true }),
     T(20, 510, 560, 110, () => bv().knee, { size: 21, wrap: true, color: () => (bv().kneeWarn ? COLORS.bad : COLORS.good) }),
     T(20, 630, 560, 30, () => a.tipText(), { size: 22, color: COLORS.info }),
+    // phase 3: soft tissue (scope picture only): synovium + pouch + fat pad, medial plica, ligamentum mucosum, fronds
+    T(20, 674, 560, 30, 'Soft tissue (scope picture)', { size: 22, weight: 700, color: '#ffffff' }),
+    B(20, 710, 180, 52, () => `Soft tissue: ${S.settings.soft.on ? 'ON' : 'off'}`, () => { S.settings.soft.on = !S.settings.soft.on; S.changed(); }),
+    B(210, 710, 180, 52, () => `Push ${S.settings.soft.pushMM} mm`, () => { S.settings.soft.pushMM = next([2, 3, 4], S.settings.soft.pushMM); S.changed(); }),
+    B(400, 710, 180, 52, () => `Spring ${S.settings.soft.springS} s`, () => { S.settings.soft.springS = next([0.3, 0.6, 1.2], S.settings.soft.springS); S.changed(); }),
+    T(20, 770, 560, 100, () => { const i = a.parts.soft.info; return !i ? 'Soft tissue not loaded.' :
+      `The scope pushes tissue ${S.settings.soft.pushMM} mm aside; it springs back. Lens in tissue = pink (fat pad: yellow) picture. ` +
+      `Plica ${i.plica.lengthMM} mm long · ${i.parts.length} parts, ${(i.triangles / 1000).toFixed(0)}k triangles.`; }, { size: 19, wrap: true, color: '#8fb0b8' }),
   ];
   // ---- Scope: lens, light post, picture, monitor; contact stop ----
   const sc = () => S.settings.scope, bc = () => S.settings.box.contact, set = f => () => { f(); a.applyScope(); };
@@ -125,8 +137,68 @@ export function createMenu(a) {
       { size: 18, wrap: true, color: '#8fb0b8' }),
     T(20, 740, 560, 30, () => a.tipText(), { size: 21, color: COLORS.info }),
   ];
+  // ---- Probe: calibration (LEFT trigger, same steps as the rod), shaft by 2 touches, hook turn, contact ----
+  const pcal = a.probeCal, shc = a.shaft, pr = () => S.settings.probe, pv = () => (shc.active() ? shc.view() : pcal.view());
+  const probePage = [
+    T(20, 84, 560, 40, () => pv().title, { size: 30, weight: 700, color: '#ffffff' }),
+    T(20, 128, 560, 190, () => pv().text, { size: 21, wrap: true }),
+    T(20, 322, 560, 34, () => pv().live, { size: 22, color: () => pv().liveColor }),
+    T(20, 358, 560, 84, () => pv().result, { size: 20, wrap: true, color: () => pv().resultColor }),
+    B(20, 446, 275, 56, () => pv().trig || '—', () => (shc.active() ? shc.trigger() : pcal.trigger()), { disabled: () => !pv().trig }),
+    B(305, 446, 275, 56, () => (shc.active() ? 'Back (A)' : pv().a || '—'), () => (shc.active() ? shc.cancel() : pcal.next()), { disabled: () => !shc.active() && !pv().a }),
+    B(20, 510, 180, 52, 'Recalibrate', () => pcal.recalibrate(), { disabled: () => pcal.isRecording() }),
+    B(210, 510, 180, 52, 'Wander test', () => pcal.wanderTest(), { disabled: () => pcal.isRecording() }),
+    B(400, 510, 180, 52, 'No tube: 2 touches', () => (shc.active() ? shc.cancel() : shc.start()), { active: () => shc.active(), disabled: () => pcal.isRecording(), size: 19 }),
+    B(20, 570, 180, 52, () => `Probe: ${pr().on ? 'ON' : 'OFF'}`, () => { pr().on = !pr().on; S.changed(); }, { active: () => pr().on }),
+    B(210, 570, 180, 52, () => `Hook ${['down', 'right', 'up', 'left'][Math.round(((pr().hookDeg % 360) + 360) % 360 / 90) % 4]}`,
+      () => { pr().hookDeg = (Math.round(pr().hookDeg / 90) * 90 + 90) % 360; S.changed(); }),
+    B(400, 570, 180, 52, () => `In scope: ${onOff(pr().inScope)}`, () => { pr().inScope = !pr().inScope; S.changed(); }),
+    B(20, 630, 180, 52, () => `Smoothing: ${onOff(S.settings.probeFilter.on)}`, () => { S.settings.probeFilter.on = !S.settings.probeFilter.on; S.changed(); }, { size: 20 }),
+    B(210, 630, 180, 52, () => `Contact: ${onOff(S.settings.contact.on)}`, () => { S.settings.contact.on = !S.settings.contact.on; S.changed(); }),
+    B(400, 630, 180, 52, 'Reset counts', () => { a.contact.reset(); a.box.resetCounts(); }),
+    T(20, 690, 560, 150, () => { const v = a.contact.view(); return [v.status, ...v.lines.slice(0, 3), v.scuffs].filter(Boolean).join('\n'); }, { size: 19, wrap: true, lineHeight: 25 }),
+    T(20, 846, 560, 30, () => `${probeSummary()} · ${a.box.depthLine('probe')}`, { size: 18, color: COLORS.good }),
+  ];
+  // ---- Drill: triangulation, 5 targets (see it, bring the probe tip in, touch it) ----
+  const tr = a.tri, ts = () => S.settings.tri, tl = () => tr.liveText();
+  const drillPage = [
+    T(20, 84, 560, 40, 'Triangulation drill', { size: 30, weight: 700, color: '#ffffff' }),
+    T(20, 126, 560, 60, () => `5 targets at 90° (yellow ball in the picture). Each: find it with the scope, bring the probe tip into view, touch it within ${ts().reachMM} mm. Right trigger = start, A = skip.`,
+      { size: 18, wrap: true, color: '#8fb0b8', lineHeight: 23 }),
+    T(20, 190, 560, 32, () => tl().text, { size: 21, weight: 700, color: () => tl().color }),
+    T(20, 226, 560, 110, () => tr.sessionLines().join('\n'), { size: 18, wrap: true, lineHeight: 24 }),
+    ...DRILL.map((d, i) => B(20, 340 + i * 40, 560, 36, () => tr.row(i).text, () => {}, { align: 'left', size: 19, right: () => tr.row(i).right, rightColor: () => tr.row(i).color, active: () => tr.row(i).now })),
+    T(20, 546, 560, 56, () => tr.resultText(), { size: 18, wrap: true, color: COLORS.good, lineHeight: 24 }),
+    B(20, 608, 180, 56, () => (tr.drill.state === 'run' ? 'Restart drill' : 'Start drill'), () => tr.start(), { disabled: () => !!tr.notReady() }),
+    B(210, 608, 180, 56, 'Skip (A)', () => tr.skip(), { disabled: () => tr.drill.state !== 'run' }),
+    B(400, 608, 180, 56, 'Stop drill', () => tr.stop(), { disabled: () => tr.drill.state !== 'run' }),
+    B(20, 672, 180, 52, () => `Monitor hint: ${onOff(ts().hint)}`, () => { ts().hint = !ts().hint; S.changed(); }, { size: 19 }),
+    B(210, 672, 180, 52, () => `Reach ${ts().reachMM} mm`, () => { ts().reachMM = next(REACH_STEPS, ts().reachMM); S.changed(); }),
+    B(400, 672, 180, 52, () => `Target ball: ${onOff(ts().marker)}`, () => { ts().marker = !ts().marker; S.changed(); }, { size: 19 }),
+    B(20, 732, 180, 52, 'Reset counts', () => tr.reset()),
+    T(20, 792, 560, 80, 'In view = probe tip inside the round picture, 1–60 mm from the lens, not behind bone / meniscus / tissue. Loss = out of view > 0.5 s.',
+      { size: 17, wrap: true, color: '#8fb0b8', lineHeight: 22 }),
+  ];
+  // ---- Tour: 9 stops, hold each in the picture centre ----
+  const tour = a.tour, to = () => S.settings.tour, tv = () => tour.view();
+  const tourPage = [
+    T(20, 84, 560, 40, `Diagnostic tour (${STOPS.length} stops)`, { size: 30, weight: 700, color: '#ffffff' }),
+    T(20, 126, 560, 76, () => `Hold each stop in the CENTRE of the picture for ${to().holdS} s, ${to().minMM}–${to().maxMM} mm away. Change the knee position as the hint says. Right trigger = start, A = skip a stop.`,
+      { size: 18, wrap: true, color: '#8fb0b8', lineHeight: 23 }),
+    T(20, 204, 560, 32, () => tv().live, { size: 21, weight: 700, color: () => tv().liveColor }),
+    T(20, 238, 560, 28, () => tv().stats, { size: 19, color: '#7fd0ef' }),
+    T(20, 268, 560, 28, () => (tour.state === 'run' ? STOPS[tour.i].hint : ''), { size: 18, color: '#ffe08a' }),
+    ...STOPS.map((st, k) => B(20, 300 + k * 38, 560, 34, () => tour.row(k).text, () => {}, { align: 'left', size: 19, right: () => tour.row(k).right, rightColor: () => tour.row(k).color, active: () => tour.row(k).now })),
+    T(20, 646, 560, 76, () => tv().result, { size: 18, wrap: true, color: COLORS.good, lineHeight: 24 }),
+    B(20, 728, 180, 56, () => (tour.state === 'run' ? 'Restart' : 'Start'), () => tour.start(), { disabled: () => !tour.ready(), active: () => tour.state === 'run' }),
+    B(210, 728, 180, 56, 'Skip stop (A)', () => tour.skip(), { disabled: () => tour.state !== 'run' }),
+    B(400, 728, 180, 56, 'Stop tour', () => tour.stop(), { disabled: () => tour.state !== 'run' }),
+    B(20, 792, 275, 52, () => `Target marker: ${onOff(to().marker)}`, () => { to().marker = !to().marker; S.changed(); }),
+    B(305, 792, 275, 52, () => `Hold ${to().holdS} s · centre ±${to().coneDeg}°`, () => { to().holdS = to().holdS === 1 ? 2 : 1; S.changed(); }, { size: 20 }),
+  ];
   const pages = { rod: [...tabs(), ...rod, ...common()], box: [...tabs(), ...boxPage, ...common()], scope: [...tabs(), ...scopePage, ...common()],
-    pose: [...tabs(), ...posePage, ...common()], knee: [...tabs(), ...knee, ...common()] };
+    pose: [...tabs(), ...posePage, ...common()], knee: [...tabs(), ...knee, ...common()], probe: [...tabs(), ...probePage, ...common()],
+    drill: [...tabs(), ...drillPage, ...common()], tour: [...tabs(), ...tourPage, ...common()] };
   const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages[tab] });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab, pages };

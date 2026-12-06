@@ -23,7 +23,12 @@ copyright and licence as above. Methods / numbers used: Grood ES, Suntay WJ, J B
 coordinate system); Iwaki H, Pinskerova V, Freeman MAR, J Bone Joint Surg Br 2000;82:1189–1195 (flexion facet centres);
 Vedi V et al., J Bone Joint Surg Br 1999;81:37–41 (meniscal movement, non-weight-bearing).
 
-Because of the ShareAlike term, **`models/knee/` (knee.glb, knee_sdf.bin, manifest.json, motion.json) is shared under CC BY-SA 3.0**
+**Soft tissue (models/knee/soft.glb, soft.json, soft_cavity.bin, v3.0)** is built by tools/parts/soft.mjs around the oks003
+bone, cartilage and meniscus surfaces above (synovium, suprapatellar pouch, infrapatellar fat pad, medial plica,
+ligamentum mucosum, fronds are modelled shapes, not scanned), so it is a derived work under the same licence. Check of
+how the fat pad moves: Okita Y et al., The Knee 2020;27:71–80 (https://doi.org/10.1016/j.knee.2019.10.019).
+
+Because of the ShareAlike term, **`models/knee/` (knee.glb, knee_sdf.bin, manifest.json, motion.json, soft.glb, soft.json, soft_cavity.bin) is shared under CC BY-SA 3.0**
 too. This does not change the licence of the rest of the app. The original STL files are not in this repository:
 `tools/atlas/fetch.sh` downloads them.
 
@@ -31,8 +36,10 @@ too. This does not change the licence of the rest of the app. The original STL f
 These files are copied from **Kn33-arthos** (https://github.com/hakak01/Kn33-arthos, same author), unchanged unless noted:
 js/xr.js, panel.js, settings.js (own storage key, box mode on by default), track.js, oneeuro.js, trackguard.js, calibmath.js,
 calibration.js, rod.js, boxmath.js, boxmode.js, posemath.js, sdf.js, regmath.js, debug.js, scope.js, optics.js, look.js,
-contact.js, contactmath.js, kneepose.js (its import now points to js/posefit.js, the adapter for this knee); tools/parts/stl.mjs, close.mjs,
-sdfbuild.mjs; tests/box.test.mjs (reads this knee), calibmath.test.mjs, track.test.mjs, sdf.test.mjs; tools/atlas/fetch.sh
+contact.js, contactmath.js, kneepose.js (its import now points to js/posefit.js, the adapter for this knee), soft.js (file
+folder only), probe.js, probemath.js, shaftcal.js, tri.js, tour.js (panel texts), trimath.js and tourmath.js (target and stop
+lists rebuilt for this knee); tools/parts/stl.mjs, close.mjs, sdfbuild.mjs, isosurf.mjs, soft.mjs (rebuilt around this knee:
+its shapes, plica and mucosum paths); tests/box.test.mjs (reads this knee), calibmath.test.mjs, track.test.mjs, sdf.test.mjs; tools/atlas/fetch.sh
 (pattern). Kn33-arthos in turn took js/xr.js and js/panel.js from hakak01/hip-fracture-vr.
 
 ## Software
