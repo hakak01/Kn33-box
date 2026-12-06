@@ -95,7 +95,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
       upY: p.R[4], frontZ: p.R[8] }; });
   ok(pl && pl.ok && !pl.warn && pl.vis, `right knee placed and drawn: ${pl && pl.text}`);
   // the knee's AM portal is ~3 mm lower and 2 mm further back than AL; holes cut at one height share that: ~1.8 mm each
-  ok(pl && pl.err.al < 2.5 && pl.err.am < 2.5, `portal points within 2.5 mm of the AL / AM holes (${pl.err.al.toFixed(1)}, ${pl.err.am.toFixed(1)} mm)`);
+  ok(pl && pl.err.al < 0.5 && pl.err.am < 5, `v4.0: AL portal exactly on its hole, AM within 5 mm (${pl.err.al.toFixed(1)}, ${pl.err.am.toFixed(1)} mm)`);
   ok(pl && pl.det > 0 && pl.upY > 0.99 && pl.frontZ > 0.99, 'tibia up = room up, knee front toward the user, not mirrored');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'mr-right.png') });
 
@@ -114,12 +114,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   await page.evaluate(() => { __app.settings.box.side = 'left'; __app.S.changed(); });
   await sleep(300);
   const w = await page.evaluate(() => { const p = __app.box.kneeT(); return { ok: p.handedOK, text: p.text }; });
-  ok(!w.ok && /LEFT knee/.test(w.text), 'left knee in a right-knee box: wrong-sides warning');
+  ok(!w.ok && /left knee/.test(w.text), 'left knee in a right-knee box: wrong-sides warning');
   ok(await calibrate([sp / 2, 1.2, -0.5], [-sp / 2, 1.2, -0.5], [0, 1.26, -0.42]), 'box calibrated again, AL on the right');
   await sleep(300);
   const lf = await page.evaluate(() => { const p = __app.box.kneeT(); return p && { ok: p.handedOK, err: p.errMM, det: __app.knee.group.matrix.determinant(), text: p.text,
     med: [p.R[0], p.R[3], p.R[6]], up: [p.R[1], p.R[4], p.R[7]], front: [p.R[2], p.R[5], p.R[8]] }; });
-  ok(lf && lf.ok && lf.err.al < 2.5 && lf.err.am < 2.5, `left knee placed: ${lf && lf.text}`);
+  ok(lf && lf.ok && lf.err.al < 0.5 && lf.err.am < 5, `left knee placed: ${lf && lf.text}`);
   ok(lf && lf.det < 0 && lf.med[0] < -0.99 && lf.up[1] > 0.99 && lf.front[2] > 0.99, 'left knee: mirrored (det −1), medial toward AM (user\'s left), up, front toward the user');
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'mr-left.png') });
   await page.evaluate(() => { __app.settings.box.side = 'right'; __app.S.changed(); });

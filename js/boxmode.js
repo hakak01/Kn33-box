@@ -1,6 +1,8 @@
 // Box mode (portal box trainer), step 1: box calibration, fulcrum lock, checks, passthrough overlay.
 // v21.0: swing calibration (default): rod through the hole, handle swung 3 s -> hole = point closest to all rod lines.
-// Step 2: kneeT() = where the atlas knee sits in the box (tibia fixed, portal points on the AL / AM holes).
+// Step 2: kneeT() = where the knee sits in the box. v4.0 (Kn33-box): a leg holder (femur level into the box, tibia tilts with
+// the flexion: 0° = flat on its back, patella up), figure-of-4 turned about the femur (medial side up), AL portal exactly on
+// its hole, left knee mirrored inside kneePlacement (opt.side).
 // v25.0: optional LOW hole (front wall, straight below AL) and TOP-AM hole (top surface, beside TOP). Extension / valgus then
 // lie on their back on TOP (AL portal) + TOP-AM (AM portal); figure-of-4 lies on its lateral side on LOW (AL portal) + AL
 // (AM portal). The knee slides to the new hole pair in 1 s (boxmath siteFor, kneePlacement(site), blendPlacement).
@@ -12,8 +14,8 @@
 // filter in js/track.js. This module only bends the mount pose afterwards so the rod passes through the hole it is in.
 import * as THREE from 'three';
 import * as S from './settings.js';
-import { kneePlacement, turnPlacement, boxFrame, distText, HoleLock, Sampler, LineSampler, linePivot, swingGrade, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M,
-  EXTRA_IDS, siteFor, sideOf, blendPlacement, toBox, SITE_TEXT, dirWords,
+import { kneePlacement, boxFrame, distText, HoleLock, Sampler, LineSampler, linePivot, swingGrade, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M,
+  EXTRA_IDS, siteFor, blendPlacement, toBox, dirWords,
   toAnchor, fromAnchor, dirToAnchor, dirFromAnchor, STOP, clearance, nearestPart, stopDepth, giveStop, PushTracker, pushPulse } from './boxmath.js';
 import { gradient } from './sdf.js';
 import { ANIM_S } from './posemath.js';
@@ -29,7 +31,8 @@ export const GIVE_STEPS = [0, 1, 2, 3, 4, 5];   // "Meniscus gives" button (mm)
 
 export class BoxMode {
   /** ctx: { scene, rod, probe, rodMount, probeMount, scopeTip(), scopeLine() -> { a, d, L } (raw grip), headPos(), frozen(role), pulse(role,k,ms), changed(),
-   *  tibia() (atlas tibia frame), poseTurn() (old figure-of-4 turn 0..1), poseId() (knee position id while positions work, else 'flex90'),
+   *  tibia() (atlas tibia frame), poseNow() -> { flex (°), turn (figure-of-4 0..1) } the knee's flexion now (animated),
+   *  poseId() (knee position id while positions work, else 'flex90'),
    *  kneeSDF() -> { toScan (Matrix4 room -> scan), hard(x,y,z), men(x,y,z), tissue(p) } | null (step 4: the knee's surfaces) } */
   constructor(ctx) {
     this.c = ctx;
@@ -78,15 +81,10 @@ export class BoxMode {
     if (!this.on || !this.frame) { this._site = undefined; this._last = null; this._from = null; return null; }
     const tib = this.c.tibia && this.c.tibia();
     if (!tib) return null;
-    const f = this.frame, site = this.siteNow();
-    // step 3 fallback: figure-of-4 WITHOUT a LOW hole turns the whole knee so its AM portal goes toward TOP (0..1)
-    const turn = site === 'front' && !f.holes.low && this.c.poseTurn ? this.c.poseTurn() : 0;
-    const key = JSON.stringify([site, f.holes.al.n, HOLE_IDS.map(id => f.holes[id] ? f.holes[id].p : 0), tib.J, S.settings.box.portals, turn]);
-    if (key !== this._pk) {
-      this._pk = key;
-      const base = kneePlacement(f, tib, S.settings.box.portals, site);
-      this._target = site === 'front' ? turnPlacement(base, f, turn) : base && { ...base, ...sideOf(base, f) };
-    }
+    const f = this.frame, site = this.siteNow(), pn = (this.c.poseNow && this.c.poseNow()) || { flex: 90, turn: 0 };
+    const opt = { side: S.settings.box.side === 'left' ? 'left' : 'right', flexDeg: +pn.flex.toFixed(2), turn: +pn.turn.toFixed(3) };
+    const key = JSON.stringify([site, f.holes.al.n, HOLE_IDS.map(id => f.holes[id] ? f.holes[id].p : 0), tib.J, S.settings.box.portals, opt]);
+    if (key !== this._pk) { this._pk = key; this._target = kneePlacement(f, tib, S.settings.box.portals, site, opt); }
     if (site !== this._site) {           // another hole pair: move there from where the knee is now
       this._from = this._site !== undefined && this._last ? this._last : null; this._site = site; this._t0 = this.t;
     }
@@ -99,26 +97,26 @@ export class BoxMode {
     this._last = place;
     return place;
   }
-  /** Figure-of-4 line: on LOW + AL (v25.0), or the old TOP turn with the hint to cut a LOW hole. '' in other positions. */
+  /** Figure-of-4 line: on LOW + AL, or (no LOW hole in its place) on AL alone with the hint to cut LOW. '' in other positions. */
   fig4Text() {
-    const p = this.kneeT();
-    if (!p || p.sideDeg === undefined || S.settings.box.pose.id !== 'fig4') return '';
-    const sp = (dist(p.portals.al, p.portals.am) * 100).toFixed(1), deg = Math.round(p.sideDeg);
-    if (p.site === 'low') return deg <= 15 ? `Lateral side down (${deg}° off).`   // short: the page shows 4 lines
-      : `Tilted ${deg}°: LOW should be straight below AL, ${sp} cm lower (yours is ${(p.lowIdealMM / 10).toFixed(1)} cm off).`;
-    if (deg <= 15) return `Figure-of-4: lies on its lateral side (${deg}° off).`;
-    return `Figure-of-4: ${deg}° short of lying on its lateral side. Cut a LOW hole ${sp} cm straight below AL and add it on the Box page.`;
+    const p = this.kneeT(), f = this.frame;
+    if (!p || S.settings.box.pose.id !== 'fig4') return '';
+    const sp = (dist(p.scan.al, p.scan.am) * 1000).toFixed(0);
+    if (p.site === 'low') return p.errMM.am <= 10 ? 'Scope in LOW, probe in AL.'
+      : `LOW should be ${sp} mm straight below AL: the AM portal is ${p.errMM.am.toFixed(0)} mm from the AL hole.`;
+    const low = f.holes.low ? ` Your LOW hole is ${(dist(f.holes.low.p, f.holes.al.p) * 1000).toFixed(0)} mm from AL: add it again.` : '';
+    return `Scope in AL. Probe: cut a LOW hole ${sp} mm straight below AL (Box page: Add LOW); then scope in LOW, probe in AL.${low}`;
   }
-  /** Knee position page: where the knee lies now, which holes are its portals, which way the foot points; hints for missing holes. */
+  /** Knee position page: how the knee lies now (patella / medial side / foot), which holes are its portals; hints for missing holes. */
   placeText() {
     const p = this.kneeT(), tib = this.c.tibia && this.c.tibia();
     if (!p || !tib) return '';
-    const f = this.frame, id = S.settings.box.pose.id, posing = (this.c.poseId ? this.c.poseId() : 'flex90') === id;
-    const R = p.R, u = tib.u, foot = [0, 3, 6].map(r => -(R[r] * u[0] + R[r + 1] * u[1] + R[r + 2] * u[2]));
-    let t = p.turnDeg > 1 ? `Knee turned ${Math.round(p.turnDeg)}° about the AL hole toward TOP (no LOW hole).`   // old figure-of-4 way
-      : `Knee ${SITE_TEXT[p.site]}${p.moving ? ' (moving…)' : ''}: AL portal = ${HOLE_NAMES[p.ids.al]} hole, AM portal = ${HOLE_NAMES[p.ids.am]} hole.`;
-    if (p.site !== 'front') t += ` Foot points ${dirWords(f, foot)}.`;
-    if (posing && (id === 'ext' || id === 'valgus') && !f.holes.tam) t += ' To lie on its back: cut a TOP-AM hole beside TOP (AL–AM apart) and add it on the Box page.';
+    const f = this.frame, id = S.settings.box.pose.id, R = p.R;
+    const dir = v => [0, 3, 6].map(r => R[r] * v[0] + R[r + 1] * v[1] + R[r + 2] * v[2]);
+    const words = v => dirWords(f, v), foot = dir(tib.u).map(x => -x);
+    let t = `${p.side === 'left' ? 'Left' : 'Right'} knee${p.moving ? ' (moving…)' : ''}: patella faces ${words(dir(tib.e1))}, medial side ${words(dir(tib.e2))}, ` +
+      `foot points ${words(foot)}. Portals: AL = ${HOLE_NAMES[p.ids.al]} hole, AM = ${HOLE_NAMES[p.ids.am]} hole.`;
+    if (p.site === 'top') t += ' Instruments from above (TOP + TOP-AM).';
     if (id === 'fig4') t += ' ' + this.fig4Text();
     return t;
   }

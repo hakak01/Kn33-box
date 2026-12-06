@@ -38,7 +38,8 @@ js/xr.js, panel.js, settings.js (own storage key, box mode on by default), track
 calibration.js, rod.js, boxmath.js, boxmode.js, posemath.js, sdf.js, regmath.js, debug.js, scope.js, optics.js, look.js,
 contact.js, contactmath.js, kneepose.js (its import now points to js/posefit.js, the adapter for this knee), soft.js (file
 folder only), probe.js, probemath.js, shaftcal.js, tri.js, tour.js (panel texts), trimath.js and tourmath.js (target and stop
-lists rebuilt for this knee); tools/parts/stl.mjs, close.mjs, sdfbuild.mjs, isosurf.mjs, soft.mjs (rebuilt around this knee:
+lists rebuilt for this knee), hands.js (v4.0: scope / probe hand swap, needed no extra file); boxmath.js + boxmode.js knee
+placement rewritten in v4.0 (AL portal exact, leg holder, figure-of-4 medial side up); tools/parts/stl.mjs, close.mjs, sdfbuild.mjs, isosurf.mjs, soft.mjs (rebuilt around this knee:
 its shapes, plica and mucosum paths); tests/box.test.mjs (reads this knee), calibmath.test.mjs, track.test.mjs, sdf.test.mjs; tools/atlas/fetch.sh
 (pattern). Kn33-arthos in turn took js/xr.js and js/panel.js from hakak01/hip-fracture-vr.
 

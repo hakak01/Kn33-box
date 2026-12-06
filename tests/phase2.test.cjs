@@ -182,7 +182,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   for (const id of ['ext', 'fig4', 'flex90']) left[id] = await posAt(id);
   for (const id of ['ext', 'fig4']) {
     const L = left[id], R = right[id];
-    ok(L.ok && L.det < 0 && L.err.al < 2.5 && L.err.am < 2.5, `left ${id}: placed on ${L.site}, mirrored (AL ${L.err.al.toFixed(1)}, AM ${L.err.am.toFixed(1)} mm)`);
+    ok(L.ok && L.det < 0 && L.err.al < 0.5 && L.err.am < 5, `left ${id}: placed on ${L.site}, mirrored (AL ${L.err.al.toFixed(1)}, AM ${L.err.am.toFixed(1)} mm)`);
     // the left knee in the mirrored box = the mirror image (room x -> -x) of the right knee in its box: row 0 of R flips
     ok(L.R.every((x, i) => Math.abs(x - (i < 3 ? -1 : 1) * R.R[i]) < 0.03), `left ${id}: the mirror image of the right knee (medial ${L.med.map(x => x.toFixed(2))}, thigh ${L.up.map(x => x.toFixed(2))})`);
   }

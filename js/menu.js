@@ -9,6 +9,7 @@ import { HIT_STEPS } from './boxmode.js';
 import { probeSummary } from './probe.js';
 import { DRILL, REACH_STEPS } from './tri.js';
 import { STOPS } from './tour.js';
+import { handWords } from './hands.js';
 
 const W = 600, H = 980, PX_PER_M = 1800;   // 0.33 m × 0.54 m in the room
 const T = (x, y, w, h, label, o = {}) => ({ type: 'label', x, y, w, h, label, ...o });
@@ -63,7 +64,7 @@ export function createMenu(a) {
   const knee = [
     T(20, 84, 560, 40, 'Knee: Open Knee(s) oks003', { size: 30, weight: 700, color: '#ffffff' }),
     T(20, 128, 560, 60, 'Female, 25 y, healthy. True size and shape (MRI). Position: see the Position page.', { size: 21, wrap: true }),
-    B(20, 196, 275, 60, () => `Side: ${S.settings.box.side === 'left' ? 'LEFT' : 'RIGHT'} knee`, () => a.setSide(S.settings.box.side === 'left' ? 'right' : 'left'), { size: 24 }),
+    B(20, 196, 275, 60, () => `Side: ${S.settings.box.side === 'left' ? 'Left' : 'Right'} knee`, () => a.setSide(S.settings.box.side === 'left' ? 'right' : 'left'), { size: 24 }),
     B(305, 196, 275, 60, () => `Look: ${{ solid: 'SOLID', see: 'SEE-THROUGH', off: 'HIDDEN' }[S.settings.kneeLook] || 'SOLID'}`, () => a.cycleLook(), { size: 24 }),
     T(20, 270, 560, 230, () => {
       const m = n(), p = a.knee.portalsMM();
@@ -88,7 +89,7 @@ export function createMenu(a) {
   const onOff = x => (x ? 'ON' : 'off');
   const scopePage = [
     T(20, 84, 560, 40, 'Scope + contact stop', { size: 30, weight: 700, color: '#ffffff' }),
-    T(20, 126, 560, 56, 'Right stick left / right = turn the light post. Left grip with the laser on the monitor = move it.', { size: 20, wrap: true, color: '#8fb0b8' }),
+    T(20, 126, 560, 56, 'Right thumbstick left / right = turn the light post. Left grip with the laser on the monitor = move it.', { size: 20, wrap: true, color: '#8fb0b8' }),
     B(20, 186, 275, 52, () => `Scope view: ${onOff(sc().on)}`, set(() => { sc().on = !sc().on; })),
     B(305, 186, 275, 52, () => `Lens ${sc().lensDeg}°`, set(() => { sc().lensDeg = next([30, 70, 0], sc().lensDeg); })),
     B(20, 246, 275, 52, () => `Post ${postClock(sc().postDeg)} (reset)`, set(() => { sc().postDeg = 0; })),
@@ -123,7 +124,7 @@ export function createMenu(a) {
   };
   const posePage = [
     T(20, 84, 560, 40, 'Knee position', { size: 30, weight: 700, color: '#ffffff' }),
-    T(20, 126, 560, 56, 'Left stick UP / DOWN = flexion 0–90°. Left stick PRESS = next position. Femur + patella move; tibia stays.', { size: 20, wrap: true, color: '#8fb0b8' }),
+    T(20, 126, 560, 56, 'Left thumbstick up / down = flexion 0–90°, press = next position. Leg holder: femur level into the box, the leg swings.', { size: 20, wrap: true, color: '#8fb0b8' }),
     ...POSE_IDS.map((id, i) => B(20 + i * 142, 186, 134, 60, POSE_SHORT[id], () => a.kneePose.set(id), { active: () => pc().id === id, size: 21 })),
     ...[0, 30, 60, 90].map((f, i) => B(20 + i * 94, 256, 86, 52, `${f}°`, () => setFlex(f), { active: () => pc().id === 'flex90' && Math.round(pc().flexDeg) === f, size: 21 })),
     B(396, 256, 88, 52, '−5°', () => setFlex(pc().flexDeg - 5), { size: 21 }),
@@ -132,10 +133,10 @@ export function createMenu(a) {
     B(310, 316, 270, 52, () => `Stress ${pc().stressPct} % of laxity`, () => { pc().stressPct = next([50, 75, 100], pc().stressPct); S.changed(); }, { size: 20 }),
     T(20, 376, 560, 60, () => a.kneePose.text(), { size: 20, wrap: true, color: COLORS.good }),
     T(20, 438, 560, 64, () => motionText(), { size: 18, wrap: true, color: COLORS.info, lineHeight: 24 }),
-    T(20, 506, 560, 130, () => a.box.placeText() || 'Calibrate the box first (Box page).', { size: 20, wrap: true }),
-    T(20, 640, 560, 96, 'Motion = this knee\'s own robot data (Open Knee(s) oks003). Holes: flexion = AL + AM; extension + valgus on their back on TOP + TOP-AM; figure-of-4 on its lateral side on LOW + AL.',
-      { size: 18, wrap: true, color: '#8fb0b8' }),
-    T(20, 740, 560, 30, () => a.tipText(), { size: 21, color: COLORS.info }),
+    T(20, 506, 560, 180, () => a.box.placeText() || 'Calibrate the box first (Box page).', { size: 20, wrap: true }),
+    T(20, 692, 560, 92, 'Motion = this knee\'s own robot data (Open Knee(s) oks003). Holes: AL + AM for all (0° = flat, patella up); with TOP-AM cut, extension + valgus use TOP + TOP-AM; figure-of-4 (medial side up) uses LOW + AL when LOW is 35 mm below AL.',
+      { size: 17, wrap: true, color: '#8fb0b8', lineHeight: 22 }),
+    T(20, 792, 560, 30, () => a.tipText(), { size: 21, color: COLORS.info }),
   ];
   // ---- Probe: calibration (LEFT trigger, same steps as the rod), shaft by 2 touches, hook turn, contact ----
   const pcal = a.probeCal, shc = a.shaft, pr = () => S.settings.probe, pv = () => (shc.active() ? shc.view() : pcal.view());
@@ -150,13 +151,16 @@ export function createMenu(a) {
     B(210, 510, 180, 52, 'Wander test', () => pcal.wanderTest(), { disabled: () => pcal.isRecording() }),
     B(400, 510, 180, 52, 'No tube: 2 touches', () => (shc.active() ? shc.cancel() : shc.start()), { active: () => shc.active(), disabled: () => pcal.isRecording(), size: 19 }),
     B(20, 570, 180, 52, () => `Probe: ${pr().on ? 'ON' : 'OFF'}`, () => { pr().on = !pr().on; S.changed(); }, { active: () => pr().on }),
-    B(210, 570, 180, 52, () => `Hook ${['down', 'right', 'up', 'left'][Math.round(((pr().hookDeg % 360) + 360) % 360 / 90) % 4]}`,
-      () => { pr().hookDeg = (Math.round(pr().hookDeg / 90) * 90 + 90) % 360; S.changed(); }),
+    B(210, 570, 180, 52, () => { const d = Math.round(pr().hookDeg) % 360; return d === 0 ? 'Hook 0° (down)' : d === 180 ? 'Hook 180° (up)' : `Hook ${d}°`; },
+      () => { pr().hookDeg = (Math.round(pr().hookDeg / 90) * 90 + 90) % 360; S.changed(); }, { size: 20 }),
     B(400, 570, 180, 52, () => `In scope: ${onOff(pr().inScope)}`, () => { pr().inScope = !pr().inScope; S.changed(); }),
     B(20, 630, 180, 52, () => `Smoothing: ${onOff(S.settings.probeFilter.on)}`, () => { S.settings.probeFilter.on = !S.settings.probeFilter.on; S.changed(); }, { size: 20 }),
     B(210, 630, 180, 52, () => `Contact: ${onOff(S.settings.contact.on)}`, () => { S.settings.contact.on = !S.settings.contact.on; S.changed(); }),
     B(400, 630, 180, 52, 'Reset counts', () => { a.contact.reset(); a.box.resetCounts(); }),
-    T(20, 690, 560, 150, () => { const v = a.contact.view(); return [v.status, ...v.lines.slice(0, 3), v.scuffs].filter(Boolean).join('\n'); }, { size: 19, wrap: true, lineHeight: 25 }),
+    // v4.0: scope <-> probe between the controllers (js/hands.js; words on the panel follow), hook turned by the thumbstick
+    B(20, 690, 230, 52, 'Probe hand: LEFT', () => a.swapHands(), { active: () => S.settings.hands.swap, disabled: () => pcal.isRecording() || shc.active(), size: 21 }),
+    T(260, 686, 320, 60, 'Left thumbstick left / right = turn the hook (or turn the controller).', { size: 18, wrap: true, color: '#8fb0b8', lineHeight: 22 }),
+    T(20, 748, 560, 96, () => { const v = a.contact.view(); return [v.status, ...v.lines.slice(0, 2), v.scuffs].filter(Boolean).join('\n'); }, { size: 19, wrap: true, lineHeight: 24 }),
     T(20, 846, 560, 30, () => `${probeSummary()} · ${a.box.depthLine('probe')}`, { size: 18, color: COLORS.good }),
   ];
   // ---- Drill: triangulation, 5 targets (see it, bring the probe tip in, touch it) ----
@@ -199,7 +203,8 @@ export function createMenu(a) {
   const pages = { rod: [...tabs(), ...rod, ...common()], box: [...tabs(), ...boxPage, ...common()], scope: [...tabs(), ...scopePage, ...common()],
     pose: [...tabs(), ...posePage, ...common()], knee: [...tabs(), ...knee, ...common()], probe: [...tabs(), ...probePage, ...common()],
     drill: [...tabs(), ...drillPage, ...common()], tour: [...tabs(), ...tourPage, ...common()] };
-  const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages[tab] });
+  // texts are written for the normal setup (scope RIGHT, probe LEFT); the panel swaps the words when the hands are swapped
+  const panel = new Panel({ width: W / PX_PER_M, height: H / PX_PER_M, pxPerM: PX_PER_M, items: pages[tab], words: handWords(S.settings) });
   function setTab(name) { tab = name; panel.setItems(pages[name]); }
   return { panel, setTab, tab: () => tab, pages };
 }

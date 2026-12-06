@@ -6,9 +6,11 @@
 // Phase 3: soft tissue around this knee (synovium + pouch + fat pad, medial plica, ligamentum mucosum, fronds: bends away
 // from the scope and with the knee positions), probe hook on the LEFT controller (calibration: left trigger on the Probe
 // page; shaft by 2 touches with the scope tip), triangulation drill (5 targets) and a timed 9-stop diagnostic tour.
+// v4.0: AL portal exactly on its hole; leg holder (0° = flat on its back, patella up; figure-of-4 medial side up); scope and
+// probe can swap controllers (Probe page, js/hands.js); probe-hand stick left / right turns the probe hook.
 // Borrowed, tested parts from Kn33-arthos (see CREDITS.md): xr, panel, settings, track, calibration, boxmode, boxmath, sdf,
 // scope, optics, look, contact, contactmath, kneepose, posemath, soft, probe, probemath, shaftcal, tri, trimath, tour,
-// tourmath. js/kneeparts.js + js/posefit.js + js/softfollow.js adapt them to this knee.
+// tourmath, hands. js/kneeparts.js + js/posefit.js + js/softfollow.js adapt them to this knee.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import * as S from './settings.js';
@@ -19,7 +21,6 @@ import { Calibrator } from './calibration.js';
 import { BoxMode } from './boxmode.js';
 import { Debug, mm } from './debug.js';
 import { Knee } from './knee.js';
-import { mirrorPlace } from './kneemath.js';
 import { createMenu } from './menu.js';
 import { Scope, postClock } from './scope.js';
 import { KneeParts } from './kneeparts.js';
@@ -30,8 +31,9 @@ import { Probe } from './probe.js';
 import { ShaftCal } from './shaftcal.js';
 import { Triangulation } from './tri.js';
 import { Tour } from './tour.js';
+import { swapHands } from './hands.js';
 
-export const APP_VERSION = '3.0';
+export const APP_VERSION = '4.0';
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; };
 S.load();
@@ -69,6 +71,7 @@ const deskPlace = () => ({ R: S.settings.box.side === 'left' ? [-1, 0, 0, 0, 1, 
 
 // ---------- XR, instruments ----------
 const xr = new XRSystem(renderer, scene, () => [menu.panel]);
+xr.swap = !!S.settings.hands.swap;             // v4.0: scope + probe can swap controllers (js/hands.js); 'right' / 'left' = ROLES
 const rod = new Rod();
 const rodMount = new THREE.Group(); rodMount.visible = false; rodMount.add(rod.group); scene.add(rodMount);
 const probe = new Probe();                      // phase 3: probe hook on the LEFT controller (true scale, also in the scope picture)
@@ -99,15 +102,14 @@ const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
   },
   headPos: () => camera.getWorldPosition(new THREE.Vector3()).toArray(),
   tibia: () => knee.tibia(),
-  poseTurn: () => kneePose.turn,                 // figure-of-4 without a LOW hole: the whole knee turns toward TOP
+  // v4.0 leg holder: the knee's flexion now (animated) tilts the tibia (0° = flat, patella up); figure-of-4 turns it medial side up.
+  // Before the positions work the knee is drawn as scanned (MRI, nearly straight), so it lies flat.
+  poseNow: () => (kneePose.canPose() && kneePose.cur ? kneePose.cur : { flex: knee.man ? knee.man.numbers.mriFlexionDeg : 0, turn: 0 }),
   poseId: () => (kneePose.canPose() ? S.settings.box.pose.id : 'flex90'),   // which hole pair the knee lies on
   // contact stop: the knee's surfaces in its own frame (bone + cartilage + patella; menisci; which tissue), or null
   kneeSDF: () => (contact.notReady() ? null : { toScan: kneeToScan, hard: contact.hardDist, men: (x, y, z) => parts.menDist(x, y, z), tissue: p => contact.tissue(p) }),
   frozen: role => (role === 'left' ? probeTrack : rodTrack).frozen,
   pulse: (role, k, ms) => xr.pulse(role, k, ms), changed: () => {} });
-// left knee: the same placement through a mirror (js/kneemath.js). Wraps box.kneeT so the overlay, texts and checks use it too.
-const rightKneeT = box.kneeT.bind(box);
-box.kneeT = () => { const p = rightKneeT(); return p && S.settings.box.side === 'left' ? mirrorPlace(p, box.frame) : p; };
 
 // ---------- phase 2: scope, contact, knee positions ----------
 const parts = new KneeParts(knee);              // this knee with the interface the copied files expect
@@ -133,10 +135,18 @@ function poseModel() {
   useTable(!!knee.motion);
   kneePose.cur = null;                           // solve again with the table
 }
-/** Left thumbstick up / down = flexion 0–90° (Flexion position; 45°/s at full tilt). Saved when let go. */
-let stickFlex = false;
-function stickFlexion(dt) {
-  const s = xr.left && xr.left.source, gp = s && s.gamepad, y = gp && gp.axes.length > 3 ? gp.axes[3] || 0 : 0;
+/** Probe-hand thumbstick (LEFT unless the hands are swapped). UP / DOWN = flexion 0–90° (Flexion position; 45°/s at full
+ *  tilt). LEFT / RIGHT = turn the probe hook about its shaft (180°/s; right = clockwise seen from the handle), as when the
+ *  probe is twirled in the fingers. The stronger direction wins. Saved when let go. */
+let stickFlex = false, stickHook = false;
+function probeStick(dt) {
+  const s = xr.left && xr.left.source, gp = s && s.gamepad, ax = gp && gp.axes.length > 3 ? gp.axes : null;
+  const x = ax ? ax[2] || 0 : 0, y = ax ? ax[3] || 0 : 0, pr = S.settings.probe;
+  if (Math.abs(x) > 0.3 && Math.abs(x) > Math.abs(y) && pr.on) {
+    pr.hookDeg = (((pr.hookDeg + x * 180 * dt) % 360) + 360) % 360; stickHook = true;
+    return;
+  }
+  if (stickHook) { stickHook = false; pr.hookDeg = Math.round(pr.hookDeg) % 360; S.changed(); }
   const pc = S.settings.box.pose, m = kneePose.model;
   if (Math.abs(y) > 0.2 && m && kneePose.canPose()) {
     if (pc.id !== 'flex90') { kneePose.set('flex90'); return; }
@@ -155,7 +165,7 @@ const tipText = () => {
   return d === null ? 'Rod tip: knee not placed yet' : d >= 0 ? `Rod tip to bone / cartilage: ${(d * 1000).toFixed(1)} mm` : `Rod tip INSIDE bone by ${(-d * 1000).toFixed(1)} mm`;
 };
 const menu = createMenu({ S, calib, box, knee, tipText, debugLines: () => debug.text().slice(0, 3), scope, kneePose, contact,
-  probeCal, shaft, tri, tour, parts,
+  probeCal, shaft, tri, tour, parts, swapHands: () => swapHandsNow(),
   monitorHere: () => monitorHere(), monitorText: () => monitorText(), applyScope: () => { scope.applySettings(); S.changed(); },
   setSide: side => { S.settings.box.side = side; S.changed(); refreshPage(); },
   cycleLook: () => { const L = ['solid', 'see', 'off']; S.settings.kneeLook = L[(L.indexOf(S.settings.kneeLook) + 1) % 3]; S.changed(); } });
@@ -270,12 +280,28 @@ $('btnExport').onclick = () => S.exportJSON();
 $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = async e => {
   const f = e.target.files[0]; if (!f) return;
-  try { await S.importJSON(f); S.settings.box.on = true; calib.reset(); refreshPage(); status('Settings imported.'); } catch (err) { status('Import failed: ' + err.message); }
+  try { await S.importJSON(f); S.settings.box.on = true; xr.setSwap(S.settings.hands.swap); calib.reset(); probeCal.reset(); refreshPage(); status('Settings imported.'); } catch (err) { status('Import failed: ' + err.message); }
   e.target.value = '';
 };
 $('btnExit').onclick = () => xr.exit();
 $('version').textContent = `v${APP_VERSION}`;
-S.onChange(() => { xr.showModels(S.settings.showControllers); });
+S.onChange(() => { xr.showModels(S.settings.showControllers); xr.setSwap(S.settings.hands.swap); });
+
+/**
+ * Probe page "Probe hand": scope <-> probe between the two controllers; rods and controllers stay where they are
+ * (copied from Kn33-arthos). Each controller keeps its own rod calibration (js/hands.js); the box calibration stays.
+ */
+function swapHandsNow() {
+  if (shaft.active()) shaft.cancel();
+  const how = swapHands(S.settings);
+  S.changed();                                   // xr.setSwap -> roles follow; rod / probe redraw with their calibrations
+  calib.reset(); probeCal.reset();
+  const sw = S.settings.hands.swap;
+  status(`Scope = ${sw ? 'LEFT' : 'RIGHT'} controller, probe = ${sw ? 'RIGHT' : 'LEFT'} controller. ` +
+    (how === 'restored' ? 'Each controller\'s own calibration is back.'
+      : 'First swap: each rod kept its tip and direction. Calibrate both once (Rod page, Probe page) for best accuracy.'));
+  return how;
+}
 
 knee.load(status).then(man => {
   S.settings.box.portals = { al: [...man.portalsMM.al], am: [...man.portalsMM.am] };   // the true knee's portals (not a setting)
@@ -350,7 +376,7 @@ renderer.setAnimationLoop(time => {
     probeCal.update(t); shaft.update();          // probe calibration steps, shaft touches
     box.updateAnchor(renderer.xr.getFrame(), renderer.xr.getReferenceSpace());
     poseModel();
-    stickFlexion(dt);                            // left stick up / down = flexion
+    probeStick(dt);                              // probe-hand stick: up / down = flexion, left / right = turn the hook
     kneePose.update(t);                          // knee position (femur + patella), animated ~1 s
     knee.apply(box.kneeT(), S.settings.kneeLook); // knee in the box (null until the box is calibrated)
     if (knee.place) kneeToScan.copy(knee.group.matrix).invert();
@@ -381,4 +407,5 @@ renderer.setAnimationLoop(time => {
 });
 
 window.__app = { THREE, S, settings: S.settings, scene, camera, renderer, xr, rod, rodMount, rodTrack, calib, box, knee, menu, debug,
-  parts, scope, monitor, contact, kneePose, kneeToScan, updateScopeInfo, APP_VERSION, probe, probeMount, probeTrack, probeCal, shaft, tri, tour };
+  parts, scope, monitor, contact, kneePose, kneeToScan, updateScopeInfo, APP_VERSION, probe, probeMount, probeTrack, probeCal, shaft, tri, tour,
+  swapHandsNow };

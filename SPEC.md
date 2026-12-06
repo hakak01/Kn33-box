@@ -6,7 +6,8 @@ oks003 (left knee, female, 25 y, young and healthy), at real size and shape. No 
 It is mirrored to a right knee; a right/left setting draws either.
 
 ## Fixed setup (all phases)
-- Meta Quest 3, Quest Browser, WebXR immersive-ar (passthrough), GitHub Pages. Scope rod on the RIGHT controller.
+- Meta Quest 3, Quest Browser, WebXR immersive-ar (passthrough), GitHub Pages. Scope rod on the RIGHT controller, probe on
+  the LEFT (v4.0: Probe page "Probe hand" swaps them; each controller keeps its own rod calibration).
 - Box (as in Kn33-arthos): front wall with AL (high, near the top edge) and AM holes; TOP hole on the top surface near the
   front edge; optional LOW (front wall, straight below AL) and TOP-AM (top, beside TOP). Holes covered with slit rubber.
 - Cut AL and AM **35 mm apart** (the knee's AL–AM distance); AM may sit ~3 mm lower than AL. For a RIGHT knee, AL is on the
@@ -95,6 +96,20 @@ It is mirrored to a right knee; a right/left setting draws either.
 - Tests: tests/soft.test.mjs, tests/phase3.test.cjs (9 of 9 stops, 5 of 5 targets, 0 tissue points in bone at 90°).
 
 ### Phase 4 — headset test list, then fixes
+v4.0 BUILT (first headset test, user's box: AL–AM 67 mm, LOW 176 mm from AL, no TOP-AM):
+- Placement (js/boxmath.js kneePlacement): the AL portal sits EXACTLY on its hole (scope); the AM portal lies toward the AM
+  hole and misses by the spacing difference (true anatomy, never stretched); warning > 10 mm with the spacing to cut.
+- Leg holder (front holes): femur level into the box; tibia tilted by (90° − flexion) about the medial-lateral axis, so
+  0° = flat on its back, patella up, foot toward the user (supine). Flexion slider, extension and valgus all use it.
+  TOP + TOP-AM still take extension / valgus when TOP-AM is cut (instruments from above).
+- Figure-of-4: the knee turned 90° about the femur (horizontal, into the box), MEDIAL side up, lateral down, foot to the
+  user's right (right knee) / left (left knee). Pivot = LOW hole when it is within 25 mm of 35 mm straight below AL
+  (lowOK; then the AM portal falls on the AL hole), else the AL hole (Pos page: cut LOW).
+- Left knee: the side goes into kneePlacement (R det −1); kneemath mirrorPlace removed. blendPlacement blends mirrored R.
+- Hand swap: js/hands.js (Kn33-arthos, unchanged), xr.setSwap, panel words (side words in small letters stay).
+- Probe hook turn: probe-hand stick x (180°/s, hookDeg saved on release); controller roll also turns it (fulcrum keeps roll).
+- Tests: tests/v4.test.cjs (25 checks), knee.test.mjs (leg holder, left knee), box / phase1 / phase2 limits (AL exact).
+Next: headset test of v4.0 (PROGRESS.md list); probe calibration, drill, tour on the headset.
 ### Later — meniscal tears, ACL cases
 
 ## Box mode reference (from Kn33-arthos SPEC "Box mode", unchanged)

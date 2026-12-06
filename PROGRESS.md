@@ -1,26 +1,24 @@
 # PROGRESS (short; older notes go to docs/archive.md)
 
-## Phase 3 — v3.0 (6 Dec 2026): soft tissue, probe, drill, tour
+## v4.0 (6 Dec 2026): fixes from the first headset test
 Works (Node tests + headless Quest emulator; not yet on the real headset):
-- Soft tissue built around THIS knee in its MRI (straight) pose (tools/parts/soft.mjs -> models/knee/soft.glb, 45,244
-  triangles): synovium with suprapatellar pouch (40 mm above the patella) and infrapatellar fat pad (one surface), medial
-  plica (81 mm long, up to 7 mm wide), ligamentum mucosum (31 mm, 3 mm clear of the cruciates), 18 synovial fronds.
-  Scope picture only. Red-out: pink in the wall, yellow haze in the fat pad (soft_cavity.bin).
-- Bending: every tissue point follows tibia / femur / patella by its distance to each (js/softfollow.js); the pouch
-  stretches at 90°, the fat pad goes up and back with flexion. Free tissue pushed out of bone (0 points left inside at 90°).
-- Probe hook on the LEFT controller (Probe page: calibrate, hook direction, In scope); it pushes soft tissue aside.
-- Drill page: 5 targets (see with the scope, bring the probe tip into view, touch). Tour page: 9 stops, each in its
-  position (extension / valgus: knee on its back, TOP hole; 90°: AL; figure-of-4: on its side, LOW).
-- Tests: knee, box, track, sdf, calibmath, pose, motion, soft (new), phase1, phase2, phase3 (new): all pass. The test
-  reaches 9 of 9 tour stops and touches 5 of 5 drill targets.
+- AL portal EXACTLY on the AL hole (the scope's hole). The knee is true size, so when the holes are spaced unlike its
+  portals (user's box: AL–AM 67 mm, knee 35 mm) the AM portal misses by the difference; the Box page says how far to cut.
+- Leg holder: the femur stays level, pointing into the box; the tibia swings with the flexion. 0°, extension and valgus
+  lie flat on their back (patella up, foot toward you) on AL + AM (TOP + TOP-AM only when TOP-AM is cut).
+- Figure-of-4: MEDIAL side up (turned about the femur), right and left knee. Scope in AL; with a LOW hole 35 mm straight
+  below AL (within 25 mm): scope in LOW, probe in AL. A LOW hole far from that place is ignored (the Pos page says so).
+- Hand swap (Probe page, "Probe hand"): scope and probe change controllers; each controller keeps its own rod calibration
+  (js/hands.js from Kn33-arthos); buttons, sticks and panel words follow the scope / probe.
+- Probe rotation: probe-hand thumbstick left / right turns the hook (180°/s, saved); turning the controller about the
+  shaft also turns it (test: 60° in the AM hole = 60°).
+- Tests: knee, box, track, sdf, calibmath, pose, motion, soft, phase1, phase2, phase3, v4 (new, 25 checks): all pass.
 
-Next: Phase 4 — headset test list, then fixes.
+Next: Phase 4 — headset test of v4.0 (list below), then fixes. Still untested on the headset: probe calibration, drill, tour.
 
 Try on the headset:
-1. Box page: Use saved box. Knee page: Soft tissue ON.
-2. Probe page: hold the probe on the LEFT controller. Right trigger = start the probe calibration; follow the panel
-   (left trigger = record a step), as for the rod.
-3. Drill page: right trigger = start. Find the yellow ball with the scope, bring the probe tip into the picture, touch the
-   ball (green on the touch step). A = skip.
-4. Tour page: right trigger = start. Put the knee in the position the hint names (Position page), find the stop and hold
-   it in the middle of the picture for 1 s (Marker ON shows a green ball). A = skip.
+1. Box page: Use saved box. If it says "Cut a new AM hole 35 mm from AL": cut it, tape the old AM, calibrate the box again.
+2. Pos page: Extension = flat, patella up, foot toward you. Figure-of-4 = medial side up. 45° = half way.
+3. Figure-of-4 with the probe: cut LOW 35 mm straight below AL; Box page: Add LOW (your LOW now is 176 mm from AL).
+4. Probe page: "Probe hand" = scope on the LEFT controller, probe on the RIGHT. Calibrate both once (Rod, Probe pages).
+5. Probe in a hole: probe-hand thumbstick left / right turns the hook; or turn the controller.

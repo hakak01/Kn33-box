@@ -1,7 +1,7 @@
 // Kn33-box knee loader: the TRUE knee (Open Knee(s) oks003, real size and shape) from models/knee
 // (made by tools/parts/trueknee.mjs): manifest.json (frame, portal points, numbers), knee.glb (Draco, 12 parts, metres),
 // knee_sdf.bin (signed distance fields: femur, tibia, patella, menisci). The files hold a RIGHT knee; a LEFT knee is drawn
-// through a mirror (js/kneemath.js mirrorPlace). Knee frame: origin = joint centre, +x medial, +y up the tibia, +z front.
+// through a mirror (js/boxmath.js kneePlacement side 'left', det −1). Knee frame: origin = joint centre, +x medial, +y up the tibia, +z front.
 // Phase 2 knee positions (js/kneepose.js via js/kneeparts.js): setPose(F, P) moves the femur + femoral cartilage (F) and the
 // patella + its cartilage (P); the tibia stays. Phase 2b (motion.json = oks003 robot motion, js/kneemotion.js):
 // - ACL, PCL, MCL, LCL stay on their footprints (femoral end follows the femur) and SAG when shorter than in the MRI

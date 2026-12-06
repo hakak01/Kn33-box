@@ -117,11 +117,11 @@ ok(res && !res.ok, 'moving hand: not ok');
   ok(near(up[1], 1, 1e-6), 'tibia proximal axis (plateau normal) points up');
   ok(near(ant[2], 1, 1e-6), 'front of the knee points toward the user (+z here)');
   ok(near(med[0], 1, 1e-6), 'medial direction = AL->AM');
-  // spacing 60 mm: error shared, 6 mm each; > 8 mm: warning
-  const f60 = boxFrame(al, [0.06, 1, 0], top, [0.02, 1.3, 1.0]), p60 = kneePlacement(f60, tib);
-  ok(near(p60.errMM.al, 6, 0.2) && near(p60.errMM.am, 6, 0.2) && !p60.warn, '60 mm box spacing: 6 mm error each, shared, no warning');
-  const f80 = boxFrame(al, [0.08, 1, 0], top, [0.02, 1.3, 1.0]);
-  ok(kneePlacement(f80, tib).warn, '80 mm box spacing: warning');
+  // v4.0: the AL portal sits exactly on its hole (the scope's hole); the whole spacing difference shows at AM; > 10 mm: warning
+  const f55 = boxFrame(al, [0.055, 1, 0], top, [0.02, 1.3, 1.0]), p55 = kneePlacement(f55, tib);
+  ok(near(p55.errMM.al, 0, 1e-6) && near(p55.errMM.am, 7, 0.2) && !p55.warn, '55 mm box spacing: AL exact, AM 7 mm, no warning');
+  const f80 = boxFrame(al, [0.08, 1, 0], top, [0.02, 1.3, 1.0]), p80 = kneePlacement(f80, tib);
+  ok(near(p80.errMM.al, 0, 1e-6) && near(p80.errMM.am, 32, 0.2) && p80.warn && /Cut a new AM hole 48 mm from AL/.test(p80.text), '80 mm box spacing: AL exact, AM 32 mm, warning + how far apart to cut');
   // AL and AM swapped (AM on the left): wrong sides for a right knee
   const fs_ = boxFrame([0.048, 1, 0], [0, 1, 0], top, [0.02, 1.3, 1.0]);
   ok(!kneePlacement(fs_, tib).handedOK && /wrong sides/.test(kneePlacement(fs_, tib).text), 'AL/AM swapped: handedness warning');
