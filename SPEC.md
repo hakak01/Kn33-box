@@ -51,7 +51,11 @@ It is mirrored to a right knee; a right/left setting draws either.
 
 ### Phase 2b — knee motion from oks003's own robot data (user request, 6 Dec 2026) — WAITING FOR THE FILE
 - Data: NOT in the public SVN (oks/oks003 has only Geometry, Model, PressureAnalysis, segmentation, metadata.xml). It is in
-  the login download joint_mechanics-oks003.zip (266 MB, SimTK Open Knee(s) downloads, package oks003). The user uploads it.
+  the login download joint_mechanics-oks003.zip (266 MB, SimTK Open Knee(s) downloads, package oks003; no smaller file).
+- PUBLIC summary (no login): svn oks/DataSummary/PassiveFlexion/oks003_{rotations,translations}.svg (17 points, 4–84°:
+  V/V, I/E; M/L, P/A, S/I) and oks/DataSummary/Envelope/oks003_{IER,PA,VV}.svg (laxity at 0/30/60/90°, max / min force).
+  matplotlib SVGs: line vertices + tick labels give the exact numbers (e.g. at 84°: I/E −3.5°, P/A −13.6, S/I −11.4).
+  They lack the registration (where the robot's joint coordinate system sits on the MRI bones): translations depend on it.
 - 1. Femur–tibia from the passive flexion 0–90° and laxity tests (0/30/60/90°). 2. Registration markers -> MRI bone frame;
   check every angle: both compartments in cartilage contact, overlap ≤ 0.5 mm, gap ≤ 1 mm. If it fails: tell the user, use
   the fallback (medial condyle stays, lateral rolls back, tibia rotates internally with flexion).

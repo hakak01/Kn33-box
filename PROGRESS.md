@@ -9,7 +9,8 @@ Works (headless Quest emulator; not yet on the real headset):
   INTERIM motion (a hinge about the posterior-condyle axis); the user asked for oks003's robot data instead (phase 2b).
 - Left knee: mirror image on all 3 hole pairs. Tests: knee, box, track, sdf, calibmath, phase1, phase2: all pass.
 
-Next: Phase 2b (SPEC.md) — waiting for the user to upload joint_mechanics-oks003.zip (login download, SimTK).
+Next: Phase 2b (SPEC.md) — joint_mechanics-oks003.zip (login, 266 MB, slow) or, if the user agrees, the public oks003
+summary plots (SVN oks/DataSummary) with the coordinate system placed on the MRI bones from landmarks (less exact).
 Then Phase 3 (soft tissue, probe, drill, tour).
 
 Try on the headset:
