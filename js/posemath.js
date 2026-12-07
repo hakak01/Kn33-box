@@ -124,7 +124,7 @@ function pick(V, max, keep = null) {
  * Returns the model, or { error } when a part of it cannot be found.
  */
 export function buildPoseModel(inp) {
-  const { tib } = inp, J = tib.J;
+  const { tib } = inp, J = tib.J, u = inp.scale || 1;   // Kn33-box v4.2: u = knee size (js/kneescale.js), anatomy lengths grow with it
   const rel = p => { const q = sub(p, J); return [dot(q, tib.e2), dot(q, tib.u), dot(q, tib.e1)]; };   // [medial, proximal, anterior]
   // 1. flexion axis: posterior condyles (facing down at 90°), one circle per condyle in the sagittal plane
   const sides = { m: [], l: [] };
@@ -132,15 +132,15 @@ export function buildPoseModel(inp) {
     const n = unit([inp.cartN[i], inp.cartN[i + 1], inp.cartN[i + 2]]);
     if (dot(n, tib.u) > -0.3) continue;                       // keep surfaces facing the tibia (down at 90°)
     const r = rel([inp.cartV[i], inp.cartV[i + 1], inp.cartV[i + 2]]);
-    if (r[0] > 0.008) sides.m.push(r); else if (r[0] < -0.008) sides.l.push(r);
+    if (r[0] > 0.008 * u) sides.m.push(r); else if (r[0] < -0.008 * u) sides.l.push(r);
   }
   const centre = {};
   for (const k of ['m', 'l']) {
     // a thin sagittal slice (±3 mm) through the middle of the condyle: points from its whole width would fall inside the circle
     const mls = sides[k].map(r => r[0]).sort((a, b) => a - b), mid = mls[Math.floor(mls.length / 2)];
-    sides[k] = sides[k].filter(r => Math.abs(r[0] - mid) < 0.003);
+    sides[k] = sides[k].filter(r => Math.abs(r[0] - mid) < 0.003 * u);
     const c = fitCircle2(sides[k].map(r => [r[2], r[1]]));   // (anterior, proximal)
-    if (!c || c.r < 0.008 || c.r > 0.06) return { error: `flexion axis: the ${k === 'm' ? 'medial' : 'lateral'} condyle circle was not found` };
+    if (!c || c.r < 0.008 * u || c.r > 0.06 * u) return { error: `flexion axis: the ${k === 'm' ? 'medial' : 'lateral'} condyle circle was not found` };
     const ml = sides[k].reduce((s, r) => s + r[0], 0) / sides[k].length;
     centre[k] = { p: add(J, add(add(mulS(tib.e2, ml), mulS(tib.u, c.cy)), mulS(tib.e1, c.cx))), r: c.r, rmsMM: c.rmsMM, n: sides[k].length };
   }
@@ -153,7 +153,7 @@ export function buildPoseModel(inp) {
   const restFlex = flexOf(hip);
   const sgn = flexOf(dir4(rotLine(axis.p, axis.d, DEG), hip)) > restFlex ? 1 : -1;
   // 3. femur surface samples near the joint (cartilage + bone within 45 mm of the joint centre), by side
-  const near = p => len(sub(p, J)) < 0.045;
+  const near = p => len(sub(p, J)) < 0.045 * u;
   const S = [...pick(inp.cartV, 1500, near), ...pick(inp.femV, 900, near)].map(p => ({ p, med: rel(p)[0] >= 0 }));
   const Sfast = S.filter((_, i) => i % 4 === 0);
   const m = { tib, axis, centre, hip, restFlex, sgn, S, Sfast, tibDist: inp.tibDist, femDist: inp.femDist };
@@ -168,7 +168,7 @@ export function buildPoseModel(inp) {
   let T = null, best = -Infinity;
   for (let i = 0; i < inp.tibV.length; i += 3) {
     const p = [inp.tibV[i], inp.tibV[i + 1], inp.tibV[i + 2]], r = rel(p);
-    if (Math.abs(r[0]) < 0.012 && r[1] < -0.012 && r[1] > -0.05 && r[2] > best) { best = r[2]; T = p; }
+    if (Math.abs(r[0]) < 0.012 * u && r[1] < -0.012 * u && r[1] > -0.05 * u && r[2] > best) { best = r[2]; T = p; }
   }
   if (T && inp.patV && inp.patV.length) {
     const PV = pick(inp.patV, 4000);

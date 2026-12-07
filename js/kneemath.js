@@ -59,3 +59,19 @@ export function blendLine(base, w, M, out) {
 }
 /** Column-major 4×4 rigid matrix applied to a point. */
 export const apply4 = (M, p) => [M[0] * p[0] + M[4] * p[1] + M[8] * p[2] + M[12], M[1] * p[0] + M[5] * p[1] + M[9] * p[2] + M[13], M[2] * p[0] + M[6] * p[1] + M[10] * p[2] + M[14]];
+
+// ---------- v4.2: portals in the pose now ----------
+/** Follow weight of a portal: mean weight w of the n tendon vertices (base, flat x,y,z, metres) nearest the portal (mm). */
+export function portalWeight(pmm, base, w, n = 20) {
+  const q = pmm.map(x => x / 1000), d = [];
+  for (let i = 0; i < w.length; i++) d.push([Math.hypot(base[3 * i] - q[0], base[3 * i + 1] - q[1], base[3 * i + 2] - q[2]), w[i]]);
+  d.sort((a, b) => a[0] - b[0]);
+  const k = Math.min(n, d.length);
+  return k ? d.slice(0, k).reduce((s, x) => s + x[1], 0) / k : 0;
+}
+/** A portal (mm, knee frame, MRI pose) in the pose where the patella moved by P (column-major 4×4): it goes front-back and
+ *  sideways like the patellar tendon there (weight w, as blendLine moves the tendon) and keeps its height (mm, rounded 0.01). */
+export function portalNow(pmm, w, P) {
+  const v = pmm.map(x => x / 1000), q = apply4(P, v);
+  return [(v[0] + (q[0] - v[0]) * w) * 1000, pmm[1], (v[2] + (q[2] - v[2]) * w) * 1000].map(x => Math.round(x * 100) / 100);
+}

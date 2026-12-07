@@ -2,15 +2,16 @@
 
 ## Goal
 A cardboard box with real holes (portals) is the practice box. Inside it sits a virtual knee with TRUE anatomy: Open Knee(s)
-oks003 (left knee, female, 25 y, young and healthy), at real size and shape. No size fit, no warp, no reshaping.
-It is mirrored to a right knee; a right/left setting draws either.
+oks003 (left knee, female, 25 y, young and healthy), TRUE shape: no fit, no warp, no reshaping. v4.2: drawn at one uniform
+size (js/kneescale.js): Sawbone (default, AL–AM 65 mm like the Kn33-arthos Sawbones knee, ×1.85), Your holes (AL–AM =
+your hole spacing, 30–90 mm) or True (×1). It is mirrored to a right knee; a right/left setting draws either.
 
 ## Fixed setup (all phases)
 - Meta Quest 3, Quest Browser, WebXR immersive-ar (passthrough), GitHub Pages. Scope rod on the RIGHT controller, probe on
   the LEFT (v4.0: Probe page "Probe hand" swaps them; each controller keeps its own rod calibration).
 - Box (as in Kn33-arthos): front wall with AL (high, near the top edge) and AM holes; TOP hole on the top surface near the
   front edge; optional LOW (front wall, straight below AL) and TOP-AM (top, beside TOP). Holes covered with slit rubber.
-- Cut AL and AM **35 mm apart** (the knee's AL–AM distance); AM may sit ~3 mm lower than AL. For a RIGHT knee, AL is on the
+- Cut AL and AM **65 mm apart** (Sawbone size; True size: 35 mm); AM may sit ~5 mm lower than AL. For a RIGHT knee, AL is on the
   LEFT as seen from the front; for a LEFT knee AL is on the RIGHT.
 
 ## Knee (tools/parts/trueknee.mjs) — BUILT session 1
@@ -116,7 +117,18 @@ user standing at the short end):
   3. away from the head (old rule, wrong when the head is level with the box inside). Saved boxes are fixed too (TOP).
 - Exit MR button at the bottom of every panel page (press twice within 3 s). Panel 0.57 m tall (H 1020 px).
 - Tests: box.test (inside rules), v4.test (+3: inBy top, exit 1st / 2nd press); test boxes now have TOP inside the box.
-Next: headset test of v4.1 (PROGRESS.md list); probe calibration, drill, tour on the headset.
+v4.2 BUILT (third headset photos: knee far behind the holes; wish: Sawbone size, probe must reach the joint):
+- Portals follow the patellar tendon (kneemath portalWeight / portalNow, knee.portalsNow): x, z blended toward the patella
+  move with the tendon's follow weight (20 nearest tendon points); height kept. 90°: tendon ~5 mm, patella ~12 mm behind the
+  wall (was ~40 mm). boxmode uses the portals of the pose now (kneeT key, kneePlacement, LOW spacing = AL–AM now).
+- Knee size (js/kneescale.js KS.s, settings.box.kneeSize 'sawbone' | 'box' | 'true'): set before the knee loads; scales the
+  meshes, SDF (scaleSDF), motion table, soft tissue + cavity, MEN_SLIDE, tour / drill targets and their distance limits,
+  posemath anatomy thresholds (inp.scale). Instruments stay real size. Change = page reload (Knee page / web button).
+- Probe to joint (settings.box.contact.passFront, default ON; Scope page button): the probe passes everything until its tip
+  is in the joint fluid (soft cavity < −0.5 mm, not in bone or meniscus) with the hook clear; then the normal stop. Out
+  again when the tip is outside the joint (cavity > 2 mm) or the probe leaves its hole. Contact: no buzz while passing.
+- Tests: size.test.mjs (Node), v42.test.cjs (browser, Sawbone size). Older browser tests use KNEE_SIZE (default 'true').
+Next: headset test of v4.2 (PROGRESS.md list); probe calibration, drill, tour on the headset.
 ### Later — meniscal tears, ACL cases
 
 ## Box mode reference (from Kn33-arthos SPEC "Box mode", unchanged)

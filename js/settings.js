@@ -161,6 +161,9 @@ export function defaults() {
     // cal = touched hole centres in the room (m) + front inward direction; results = re-touch checks, last 20.
     // method: 'swing' (v21.0, rod through the hole + swing the handle) or 'touch' (tip on the hole centre)
     box: { on: true, side: 'right',   // Kn33-box: box mode is the only mode; side = right | left knee
+      // v4.2 knee size (js/kneescale.js, needs a page reload): 'sawbone' = AL–AM 65 mm (as the Kn33-arthos Sawbones knee),
+      // 'box' = AL–AM = your AL–AM holes, 'true' = the true knee (AL–AM 35 mm). The shape is never changed.
+      kneeSize: 'sawbone',
       overlay: false, method: 'swing',
       cal: { has: false, date: '', method: '', al: [0, 0, 0], am: [0, 0, 0], top: [0, 0, 0], nFront: [0, 0, -1],
         // v25.0: optional holes in BOX coordinates (m from AL: along AL->AM, up, across): low = front wall straight below AL
@@ -176,8 +179,10 @@ export function defaults() {
       pose: { id: 'flex90', valgusMM: 4, varusMM: 4, valgusFlexDeg: 25, level: true },
       // step 4 (contact, js/boxmode.js): on = the drawn scope / probe stop on the virtual bone + cartilage (and the scope on the
       // menisci); hitMM = pushing this far past the stop on cartilage = a "cartilage hit"; giveMM = how far the probe may
-      // press a meniscus in (dent / lift); buzz = resistance buzz while pushing; red = red picture edge on contact
-      contact: { on: true, hitMM: 3, giveMM: 3, buzz: true, red: true } },
+      // press a meniscus in (dent / lift); buzz = resistance buzz while pushing; red = red picture edge on contact.
+      // v4.2 passFront: the PROBE passes anything in front of the joint (bone met outside the joint cavity, e.g. the patella
+      // or a condyle's front edge) so it always reaches the joint; inside the joint it stops on bone, cartilage, menisci.
+      contact: { on: true, hitMM: 3, giveMM: 3, buzz: true, red: true, passFront: true } },
   };
   d.hands.other = { has: false, calib: JSON.parse(JSON.stringify(d.calib)), probe: JSON.parse(JSON.stringify(d.probe)) };
   return d;

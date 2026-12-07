@@ -32,8 +32,9 @@ import { ShaftCal } from './shaftcal.js';
 import { Triangulation } from './tri.js';
 import { Tour } from './tour.js';
 import { swapHands } from './hands.js';
+import { KS, SIZES, sizeText } from './kneescale.js';
 
-export const APP_VERSION = '4.1';
+export const APP_VERSION = '4.2';
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; };
 S.load();
@@ -106,8 +107,10 @@ const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
   // Before the positions work the knee is drawn as scanned (MRI, nearly straight), so it lies flat.
   poseNow: () => (kneePose.canPose() && kneePose.cur ? kneePose.cur : { flex: knee.man ? knee.man.numbers.mriFlexionDeg : 0, turn: 0 }),
   poseId: () => (kneePose.canPose() ? S.settings.box.pose.id : 'flex90'),   // which hole pair the knee lies on
+  portalsNow: () => knee.portalsNow(),          // v4.2: portal points in the pose now (they follow the patellar tendon)
   // contact stop: the knee's surfaces in its own frame (bone + cartilage + patella; menisci; which tissue), or null
-  kneeSDF: () => (contact.notReady() ? null : { toScan: kneeToScan, hard: contact.hardDist, men: (x, y, z) => parts.menDist(x, y, z), tissue: p => contact.tissue(p) }),
+  kneeSDF: () => (contact.notReady() ? null : { toScan: kneeToScan, hard: contact.hardDist, men: (x, y, z) => parts.menDist(x, y, z), tissue: p => contact.tissue(p),
+    inJoint: p => parts.inCavity(p), outside: p => parts.outsideJoint(p) }),   // v4.2 "Probe to joint" (js/boxmode.js _passFront)
   frozen: role => (role === 'left' ? probeTrack : rodTrack).frozen,
   pulse: (role, k, ms) => xr.pulse(role, k, ms), changed: () => {} });
 
@@ -117,7 +120,7 @@ const scope = new Scope({ renderer, scene, rod });   // camera + light at the ro
 scope.onTouch = () => xr.pulse('right', 0.5, 30);   // short buzz when the lens is held off bone
 const kneeToScan = new THREE.Matrix4();         // room -> knee frame (inverse of the placement), set every frame
 const contact = new Contact({ parts, hardDist: (x, y, z) => scope.hardDist(x, y, z), toScan: () => (knee.place ? kneeToScan : null),
-  probe, probeOK: probeLive, rod, scopeOK: () => rodMount.visible && !rodTrack.frozen, haptic: (role, k, ms) => xr.pulse(role, k, ms) });
+  probe, probeOK: () => probeLive() && !box.probeFront, rod, scopeOK: () => rodMount.visible && !rodTrack.frozen, haptic: (role, k, ms) => xr.pulse(role, k, ms) });   // v4.2: no scuffs on the way in
 scope.probePoints = () => (probeLive() && S.settings.probe.inScope ? probe.pointsWorld() : null);   // the hook in the picture, pushes tissue
 // phase 3: triangulation drill (probe tip in the picture, 5 targets) and the timed diagnostic tour (9 stops)
 const tri = new Triangulation({ parts, scope, probe, rod, contact, probeOK: probeLive, scopeOK: () => rodMount.visible && !rodTrack.frozen,
@@ -261,10 +264,12 @@ function placeInFront(obj, fwd, left, down) {
 function refreshPage() {
   const side = S.settings.box.side === 'left' ? 'left' : 'right', m = knee.man;
   $('btnSide').textContent = `Knee side: ${side.toUpperCase()} (tap to change)`;
+  $('btnSize').textContent = `Knee size: ${{ sawbone: 'Sawbone', box: 'your holes', true: 'true' }[KS.mode]} (tap to change)`;
   if (m) {
     const n = m.numbers;
-    $('numbers').textContent = `Condyle width ${n.condyleWidthMM} mm · plateau ${n.plateauWidthMM} × ${n.plateauDepthMM} mm (width × depth) · ` +
-      `MRI flexion ${n.mriFlexionDeg}° · AL–AM ${n.alAmMM} mm (cut your AL and AM holes this far apart)`;
+    const k = KS.s, r = x => (x * k).toFixed(0);
+    $('numbers').textContent = `${sizeText()}. Knee drawn: condyle width ${r(n.condyleWidthMM)} mm · plateau ${r(n.plateauWidthMM)} × ${r(n.plateauDepthMM)} mm ` +
+      `(width × depth) · AL–AM ${r(n.alAmMM)} mm: cut your AL and AM holes this far apart. True oks003: condyles ${n.condyleWidthMM} mm, AL–AM ${n.alAmMM} mm.`;
   }
   if (!renderer.xr.isPresenting) showDesk();
 }
@@ -276,6 +281,8 @@ function showDesk() {
   if (p) ['al', 'am'].forEach((k, i) => portalMarks.children[i].position.set(pl.R[0] * p[k][0] / 1000, p[k][1] / 1000, p[k][2] / 1000));
 }
 $('btnSide').onclick = () => { S.settings.box.side = S.settings.box.side === 'left' ? 'right' : 'left'; S.changed(); refreshPage(); };
+// v4.2 knee size: Sawbone (AL–AM 65 mm) -> your holes -> true size; the page reloads with the new size
+$('btnSize').onclick = () => { S.settings.box.kneeSize = nextSize(); S.save(); location.reload(); };
 $('btnExport').onclick = () => S.exportJSON();
 $('btnImport').onclick = () => $('fileImport').click();
 $('fileImport').onchange = async e => {
@@ -303,7 +310,21 @@ function swapHandsNow() {
   return how;
 }
 
-knee.load(status).then(man => {
+/** Your AL–AM hole spacing (mm) from the saved box, or null. */
+function boxAlAmMM() {
+  const c = S.settings.box.cal;
+  return c.has ? Math.hypot(c.al[0] - c.am[0], c.al[1] - c.am[1], c.al[2] - c.am[2]) * 1000 : null;
+}
+/** The size after the one in the settings (Knee page / web page button). */
+const nextSize = () => SIZES[(SIZES.indexOf(S.settings.box.kneeSize) + 1) % SIZES.length];
+/** Does the knee need another size than the one loaded (size setting changed, or 'box' and the holes were re-cut)? */
+function sizeChanged() {
+  if (S.settings.box.kneeSize !== KS.mode) return true;
+  const b = boxAlAmMM();
+  return KS.mode === 'box' && b !== null && Math.abs(Math.min(90, Math.max(30, b)) - KS.alAmMM) > 1;
+}
+
+knee.load(status, { size: S.settings.box.kneeSize, boxMM: boxAlAmMM() }).then(man => {
   S.settings.box.portals = { al: [...man.portalsMM.al], am: [...man.portalsMM.am] };   // the true knee's portals (not a setting)
   parts.build();                                 // the scope's wet copy of the knee
   parts.loadSoft().then(ok => { if (ok) { tri.prepare(); if (kneePose.cur) kneePose.solve(kneePose.cur, false); } })   // phase 3 soft tissue
@@ -353,6 +374,7 @@ renderer.xr.addEventListener('sessionend', () => {
   controls.enabled = true;
   refreshPage();
   $('btnEnter').hidden = false; $('btnExit').hidden = true;
+  if (sizeChanged()) { S.save(); status('Knee size changed: loading the knee again…'); setTimeout(() => location.reload(), 300); }   // v4.2
 });
 
 // ---------- frame loop ----------

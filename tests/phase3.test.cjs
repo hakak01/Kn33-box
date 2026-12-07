@@ -22,7 +22,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     const f = path.join(dir, m[3]);
     r.fulfill({ path: f, contentType: f.endsWith('.wasm') ? 'application/wasm' : 'application/javascript' });
   });
-  await ctx.addInitScript(IWER + `;window.__dev = new IWER.XRDevice(IWER.metaQuest3); __dev.installRuntime({ forceInstall: true });`);
+  await ctx.addInitScript(IWER + `;window.__dev = new IWER.XRDevice(IWER.metaQuest3); __dev.installRuntime({ forceInstall: true });` +
+    // v4.2: these checks are written for the TRUE-size knee (AL–AM 35 mm); KNEE_SIZE=sawbone runs them on the default size
+    `if (!localStorage.getItem('kn33-box-settings-v1')) localStorage.setItem('kn33-box-settings-v1', JSON.stringify({ box: { kneeSize: '${process.env.KNEE_SIZE || 'true'}' } }));`);
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_TUNNEL_CONNECTION_FAILED/.test(m.text())) errors.push(m.text()); });
@@ -72,7 +74,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     for (const p of pts) { await pose(p, [0, -0.2, -1]); await sleep(900); await press('trigger'); await sleep(1500); }
     return page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && __app.box.frame.holes.low && __app.box.frame.holes.tam));
   };
-  const sp = await page.evaluate(() => __app.knee.man.numbers.alAmMM / 1000);   // holes spaced like the knee portals
+  const sp = await page.evaluate(() => __app.knee.man.numbers.alAmMM * __app.knee.man.scale / 1000);   // v4.2: at the knee size   // holes spaced like the knee portals
   const boxR = [[-sp / 2, 1.2, -0.5], [sp / 2, 1.2, -0.5], [-sp / 2, 1.3, -0.56], [-sp / 2, 1.2 - sp, -0.5], [sp / 2, 1.3, -0.56]];
   ok(await calibrate(boxR), 'box calibrated with all 5 holes (AL, AM, TOP, LOW, TOP-AM)');
   await page.waitForFunction(() => __app.kneePose.model && !__app.kneePose.moving(), null, { timeout: 10000 });

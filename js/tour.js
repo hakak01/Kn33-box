@@ -13,6 +13,7 @@ import { settings, changed } from './settings.js';
 import { SCOPE_LAYER } from './scope.js';
 
 import { STOPS, viewCheck, HitCounter, clock } from './tourmath.js';
+import { KS } from './kneescale.js';
 
 export { STOPS };
 const GRACE_S = 0.25;            // a centred view lost for less than this does not restart the hold
@@ -45,7 +46,7 @@ export class Tour {
 
   /** Target point (scan frame, metres) of stop i point j, moved like its part. */
   point(i = this.i, j = this.j) {
-    const q = STOPS[i].pts[j], p = q.p.map(x => x / 1000);
+    const q = STOPS[i].pts[j], p = q.p.map(x => x * KS.s / 1000);   // v4.2: mm as built, true size -> knee size
     return this.parts.followPoint(p, q.follows);   // patella, meniscus warp, or (box knee positions) the femur
   }
 
@@ -114,7 +115,7 @@ export class Tour {
     if (!sc.lensScan) { this.check = { ok: false, why: 'no scope' }; }
     else {
       const v = sc.viewDirWorld(new THREE.Vector3()).transformDirection(sc.toScan).toArray();
-      this.check = viewCheck(sc.lensScan, v, this.point(), o, sc.stopDist);
+      this.check = viewCheck(sc.lensScan, v, this.point(), { ...o, maxMM: o.maxMM * KS.s }, sc.stopDist);   // v4.2: farther in a bigger knee
       if (this.check.ok && sc.tissue && sc.tissue.amount > 0.5) this.check = { ...this.check, ok: false, why: 'in tissue' };
       if (this.check.ok && sc.outside) this.check = { ...this.check, ok: false, why: 'outside' };
     }

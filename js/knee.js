@@ -1,4 +1,6 @@
-// Kn33-box knee loader: the TRUE knee (Open Knee(s) oks003, real size and shape) from models/knee
+// Kn33-box knee loader: the TRUE knee (Open Knee(s) oks003, true shape) from models/knee
+// v4.2: drawn at the size KS.s (js/kneescale.js, default Sawbone size: AL–AM 65 mm): every file is scaled while it loads.
+// v4.2: portalsNow() = the AL / AM portal points in the pose now: they follow the patellar tendon (3 mm in front of it at 90°).
 // (made by tools/parts/trueknee.mjs): manifest.json (frame, portal points, numbers), knee.glb (Draco, 12 parts, metres),
 // knee_sdf.bin (signed distance fields: femur, tibia, patella, menisci). The files hold a RIGHT knee; a LEFT knee is drawn
 // through a mirror (js/boxmath.js kneePlacement side 'left', det −1). Knee frame: origin = joint centre, +x medial, +y up the tibia, +z front.
@@ -13,7 +15,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { loadSDF } from './sdf.js';
 import { gradient } from './sdf.js';
-import { toKnee, lineWeights, blendLine } from './kneemath.js';
+import { toKnee, lineWeights, blendLine, portalWeight, portalNow } from './kneemath.js';
+import { KS, setKneeSize, scaleSDF, scaleMotion } from './kneescale.js';
 
 const DIR = 'models/knee/';
 const DRACO = 'https://cdn.jsdelivr.net/npm/three@0.176.0/examples/jsm/libs/draco/gltf/';
@@ -46,29 +49,47 @@ export class Knee {
     this.bandInfo = {};                      // band key -> { L0MM, LMM, sagMM } (last pose, for the panel / tests)
   }
 
-  /** Load manifest + meshes (then the SDF in the background). Returns the manifest. */
-  async load(onStatus = () => {}) {
+  /** Load manifest + meshes (then the SDF in the background). Returns the manifest. opt = { size ('sawbone' | 'box' |
+   *  'true'), boxMM (your AL–AM hole spacing or null) } sets the knee size (js/kneescale.js); without it KS stays as it is. */
+  async load(onStatus = () => {}, opt = null) {
     this.man = await (await fetch(DIR + 'manifest.json', { cache: 'no-store' })).json();
+    if (opt && opt.size) setKneeSize(opt.size, this.man.numbers.alAmMM, opt.boxMM);
+    const s = KS.s, man = this.man;                         // v4.2 knee size: scale everything as it loads
+    man.scale = s; man.trueAlAmMM = man.numbers.alAmMM;
+    man.portalsMM = { al: man.portalsMM.al.map(x => x * s), am: man.portalsMM.am.map(x => x * s) };
+    man.tibia = { ...man.tibia, J: man.tibia.J.map(x => x * s) };
     const loader = new GLTFLoader().setDRACOLoader(new DRACOLoader().setDecoderPath(DRACO));
     const gltf = await loader.loadAsync(DIR + this.man.glb.file);
     gltf.scene.traverse(o => {
       if (!o.isMesh) return;
+      if (s !== 1) o.geometry.scale(s, s, s);
       o.geometry.computeVertexNormals();
       o.material = new THREE.MeshStandardMaterial({ color: COLOR[o.name] ?? 0xcccccc, roughness: 0.55, metalness: 0 });
       o.matrixAutoUpdate = false;            // the femur / patella get their pose matrix (phase 2); all start as built
       this.parts[o.name] = o;
     });
     this.group.add(gltf.scene);
-    this.motion = await fetch(DIR + 'motion.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null);
+    this.motion = scaleMotion(await fetch(DIR + 'motion.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null), s);
     onStatus('Knee loaded. Loading its distance fields…');
-    this.sdfPromise = loadSDF(DIR + this.man.sdf.file).then(s => { this.sdf = s; return s; }).catch(e => { console.warn('knee SDF', e); return null; });
+    this.sdfPromise = loadSDF(DIR + this.man.sdf.file).then(f => { this.sdf = scaleSDF(f, s); return f; }).catch(e => { console.warn('knee SDF', e); return null; });
     return this.man;
   }
 
   /** Tibia frame for js/boxmath.js kneePlacement (knee frame: J at 0, medial x, up y, front z). */
   tibia() { return this.man ? this.man.tibia : null; }
-  /** Portal points (mm, knee frame) from the knee files. */
+  /** Portal points (mm, knee frame) from the knee files (MRI pose, scaled to the knee size). */
   portalsMM() { return this.man ? this.man.portalsMM : null; }
+  /** v4.2: portal points (mm, knee frame) in the pose NOW. A portal is a skin point just in front of the patellar tendon,
+   *  so it moves front-back and sideways with the tendon (the tendon's own follow weight there, as js/knee.js band() moves
+   *  it with the patella) and keeps its height above the joint line. At 90° it is ~15 mm (true size) further back than in
+   *  the MRI, so the patella and tendon come up to the box wall. MRI pose / no tendon follow yet: the files' points. */
+  portalsNow() {
+    const p = this.portalsMM(), f = this.follow.patellar_tendon;
+    if (!p || !this.posed || !f) return p;
+    if (!this.portalW) this.portalW = { al: portalWeight(p.al, f.base, f.w), am: portalWeight(p.am, f.base, f.w) };
+    const P = this.patMat.elements;
+    return { al: portalNow(p.al, this.portalW.al, P), am: portalNow(p.am, this.portalW.am, P) };
+  }
 
   /** Draw the knee at a placement (null = hide). look: 'solid' | 'see' (see-through) | 'off'. */
   apply(place, look) {
@@ -153,7 +174,7 @@ export class Knee {
       for (let i = 0; i < s.t.length; i++) {
         let x = s.base[3 * i], y = s.base[3 * i + 1], z = s.base[3 * i + 2];
         if (k > 0) {
-          z -= k * (post + (ant - post) * s.t[i]);                 // back along the tibia's front-back axis
+          z -= KS.s * k * (post + (ant - post) * s.t[i]);          // back along the tibia's front-back axis (knee size)
           y += s.d0[i] - B.tibia.dist(x, y, z);                   // same height over the tibial plateau as in the MRI
         }
         if (settle) {   // never into the femur / femoral cartilage: push out along the femur field's gradient
@@ -176,7 +197,7 @@ export class Knee {
     const M = this.sdf.fields.menisci, k = this.menK;
     if (!k) return M.dist(x, y, z);
     const [, ant, post] = x >= 0 ? MEN_SLIDE[0] : MEN_SLIDE[1];
-    return M.dist(x, y, z + k * (post + ant) / 2);
+    return M.dist(x, y, z + KS.s * k * (post + ant) / 2);
   }
 
   /** Knee-frame point q -> the femur's / patella's own (as built) frame, for their SDF fields. */

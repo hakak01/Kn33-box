@@ -243,6 +243,22 @@ export class KneeParts {
     return { base, W: mode === 'pieces' ? pieceWeights(W, nb) : smoothWeights(W, nb, 80, fixed), fixed };
   }
 
+  /** v4.2: is knee-frame point p (posed) in the joint fluid: inside the synovial wall (soft-tissue cavity field, as built:
+   *  restPoint), not in the fat pad, bone or a meniscus? null = no cavity field (soft tissue not loaded). */
+  inCavity(p) {
+    const cav = this.soft.cavity;
+    if (!cav || !this.knee.sdf) return null;
+    const r = this.restPoint(p[0], p[1], p[2]);
+    return cav.fields.cavity.dist(r[0], r[1], r[2]) < -0.0005 && this.boneDist(p[0], p[1], p[2]) > 0 && this.knee.menField(p[0], p[1], p[2]) > 0;
+  }
+  /** v4.2: is p out of the joint (2 mm beyond the synovial wall or in the fat pad) and not in bone? false = no cavity field. */
+  outsideJoint(p) {
+    const cav = this.soft.cavity;
+    if (!cav || !this.knee.sdf) return false;
+    const r = this.restPoint(p[0], p[1], p[2]);
+    return cav.fields.cavity.dist(r[0], r[1], r[2]) > 0.002 && this.boneDist(p[0], p[1], p[2]) > 0;
+  }
+
   /** Signed distance (m) to the moved bones: tibia, femur (femInv), patella (patInv). */
   boneDist(x, y, z) {
     const B = this.knee.sdf.fields, f = this.knee.femInv.elements, m = this.knee.patInv.elements;

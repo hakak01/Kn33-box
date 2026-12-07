@@ -1,5 +1,16 @@
 # PROGRESS (short; older notes go to docs/archive.md)
 
+## v4.2 (7 Dec 2026): knee at the wall, Sawbone size, probe reaches the joint
+Works (Node tests + headless Quest emulator, all pass; not yet on the headset):
+- Knee at the wall: the portal points now move with the patellar tendon as the knee bends. At 90° the tendon is ~5 mm and
+  the patella ~12 mm behind the holes (was ~40 mm, the gap in your photos).
+- Knee size: default "Sawbone": the same true shape, drawn 1.85× bigger, so AL–AM = 65 mm like the Kn33-arthos Sawbones
+  knee. Other choices: "Your holes" (AL–AM = your box holes) or "True". Knee page or web page button; it reloads the page.
+- Probe to joint (Scope page, default ON): the probe goes through anything in front of the knee until its tip is in the
+  joint fluid; then it stops on bone, cartilage and menisci as before. Pull it back out of the joint to start again.
+  Test: from AM, 548 of 577 directions reach the joint fluid before touching bone; 4 of 5 drill spots reached.
+- Tests: all Node tests + phase1–3, v4, v42 (new) pass.
+
 ## v4.1 (7 Dec 2026): knee outside the box + Exit MR button
 Works (Node tests + headless Quest emulator, all pass; not yet on the headset):
 - The knee was drawn OUTSIDE the box (photo: femur pointing away from the box). Cause: the app guessed the inside of the
@@ -9,25 +20,12 @@ Works (Node tests + headless Quest emulator, all pass; not yet on the headset):
 - Exit MR button at the bottom of every panel page: press once ("Press again to exit"), press again within 3 s.
 Next: headset test: Use saved box (or Calibrate box): knee inside, femur into the box; Exit MR works.
 
-## v4.0 (6 Dec 2026): fixes from the first headset test
-Works (Node tests + headless Quest emulator; not yet on the real headset):
-- AL portal EXACTLY on the AL hole (the scope's hole). The knee is true size, so when the holes are spaced unlike its
-  portals (user's box: AL–AM 67 mm, knee 35 mm) the AM portal misses by the difference; the Box page says how far to cut.
-- Leg holder: the femur stays level, pointing into the box; the tibia swings with the flexion. 0°, extension and valgus
-  lie flat on their back (patella up, foot toward you) on AL + AM (TOP + TOP-AM only when TOP-AM is cut).
-- Figure-of-4: MEDIAL side up (turned about the femur), right and left knee. Scope in AL; with a LOW hole 35 mm straight
-  below AL (within 25 mm): scope in LOW, probe in AL. A LOW hole far from that place is ignored (the Pos page says so).
-- Hand swap (Probe page, "Probe hand"): scope and probe change controllers; each controller keeps its own rod calibration
-  (js/hands.js from Kn33-arthos); buttons, sticks and panel words follow the scope / probe.
-- Probe rotation: probe-hand thumbstick left / right turns the hook (180°/s, saved); turning the controller about the
-  shaft also turns it (test: 60° in the AM hole = 60°).
-- Tests: knee, box, track, sdf, calibmath, pose, motion, soft, phase1, phase2, phase3, v4 (new, 25 checks): all pass.
-
-Next: Phase 4 — headset test of v4.1 (list below), then fixes. Still untested on the headset: probe calibration, drill, tour.
+Next: headset test of v4.2, then fixes. Still untested on the headset: probe calibration, drill, tour.
 
 Try on the headset:
-1. Box page: Use saved box. If it says "Cut a new AM hole 35 mm from AL": cut it, tape the old AM, calibrate the box again.
-2. Pos page: Extension = flat, patella up, foot toward you. Figure-of-4 = medial side up. 45° = half way.
-3. Figure-of-4 with the probe: cut LOW 35 mm straight below AL; Box page: Add LOW (your LOW now is 176 mm from AL).
-4. Probe page: "Probe hand" = scope on the LEFT controller, probe on the RIGHT. Calibrate both once (Rod, Probe pages).
-5. Probe in a hole: probe-hand thumbstick left / right turns the hook; or turn the controller.
+1. Box page: Use saved box (your holes are 67 mm apart: Sawbone 65 mm fits; or Knee page: Knee size "Your holes").
+2. Look: at 90° the patella / tendon should touch the inside of the front wall, AL and AM portals on the holes.
+3. Scope page: "Probe to joint: ON". Put the probe through AM toward the joint: it should pass the front and reach the
+   joint; inside it stops on bone and cartilage (triangulate with the scope).
+4. Pos page: Extension, 45°, figure-of-4 still sit right in the box.
+5. Probe page: calibrate the probe once; try the Drill and Tour pages.

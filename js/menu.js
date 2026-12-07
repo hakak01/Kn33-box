@@ -10,6 +10,7 @@ import { probeSummary } from './probe.js';
 import { DRILL, REACH_STEPS } from './tri.js';
 import { STOPS } from './tour.js';
 import { handWords } from './hands.js';
+import { KS, SIZES } from './kneescale.js';
 
 const W = 600, H = 1020, PX_PER_M = 1800;  // 0.33 m × 0.57 m in the room
 const T = (x, y, w, h, label, o = {}) => ({ type: 'label', x, y, w, h, label, ...o });
@@ -68,16 +69,21 @@ export function createMenu(a) {
   const n = () => (a.knee.man ? a.knee.man.numbers : null);
   const knee = [
     T(20, 84, 560, 40, 'Knee: Open Knee(s) oks003', { size: 30, weight: 700, color: '#ffffff' }),
-    T(20, 128, 560, 60, 'Female, 25 y, healthy. True size and shape (MRI). Position: see the Position page.', { size: 21, wrap: true }),
+    T(20, 128, 560, 60, 'Female, 25 y, healthy. True shape (MRI), drawn at the size below. Position: see the Position page.', { size: 21, wrap: true }),
     B(20, 196, 275, 60, () => `Side: ${S.settings.box.side === 'left' ? 'Left' : 'Right'} knee`, () => a.setSide(S.settings.box.side === 'left' ? 'right' : 'left'), { size: 24 }),
     B(305, 196, 275, 60, () => `Look: ${{ solid: 'SOLID', see: 'SEE-THROUGH', off: 'HIDDEN' }[S.settings.kneeLook] || 'SOLID'}`, () => a.cycleLook(), { size: 24 }),
-    T(20, 270, 560, 230, () => {
-      const m = n(), p = a.knee.portalsMM();
+    // v4.2 knee size (js/kneescale.js): Sawbone (AL–AM 65 mm) -> your holes -> true; loaded at the next page load (Exit MR)
+    B(20, 264, 560, 56, () => {
+      const m = S.settings.box.kneeSize, w = { sawbone: 'Sawbone', box: 'Your holes', true: 'True' }[m] || m;
+      return m === KS.mode ? `Knee size: ${w} · AL–AM ${KS.alAmMM.toFixed(0)} mm (×${KS.s.toFixed(2)})` : `Knee size: ${w} (Exit MR to load it)`;
+    }, () => { const b = S.settings.box; b.kneeSize = SIZES[(SIZES.indexOf(b.kneeSize) + 1) % SIZES.length]; S.changed(); }, { size: 22 }),
+    T(20, 328, 560, 176, () => {
+      const m = n(), p = a.knee.portalsNow() || a.knee.portalsMM(), k = KS.s, r = x => (x * k).toFixed(0), j = v => v.map(x => x.toFixed(0)).join(' / ');
       if (!m) return 'Loading the knee…';
-      return `Condyle width ${m.condyleWidthMM} mm\nPlateau width ${m.plateauWidthMM} mm, depth ${m.plateauDepthMM} mm\n` +
-        `MRI flexion ${m.mriFlexionDeg}°\nAL–AM portals ${m.alAmMM} mm apart (cut the box holes this far apart)\n` +
-        `AL ${p.al.join(' / ')} mm · AM ${p.am.join(' / ')} mm (medial / up / front from the joint centre)`;
-    }, { size: 21, wrap: true }),
+      return `Drawn: condyle width ${r(m.condyleWidthMM)} mm, plateau ${r(m.plateauWidthMM)} × ${r(m.plateauDepthMM)} mm (true ${m.condyleWidthMM} mm, ${m.plateauWidthMM} × ${m.plateauDepthMM} mm)\n` +
+        `AL–AM portals ${r(m.alAmMM)} mm apart (cut the box holes this far apart)\n` +
+        `Portals now (follow the tendon): AL ${j(p.al)} · AM ${j(p.am)} mm (medial / up / front)`;
+    }, { size: 20, wrap: true, lineHeight: 27 }),
     T(20, 510, 560, 110, () => bv().knee, { size: 21, wrap: true, color: () => (bv().kneeWarn ? COLORS.bad : COLORS.good) }),
     T(20, 630, 560, 30, () => a.tipText(), { size: 22, color: COLORS.info }),
     // phase 3: soft tissue (scope picture only): synovium + pouch + fat pad, medial plica, ligamentum mucosum, fronds
@@ -113,7 +119,7 @@ export function createMenu(a) {
     B(400, 536, 180, 52, () => `Menisci stop: ${onOff(sc().menisciStop)}`, () => { sc().menisciStop = !sc().menisciStop; S.changed(); }, { size: 19 }),
     B(20, 596, 180, 52, () => `Buzz: ${onOff(bc().buzz)}`, () => { bc().buzz = !bc().buzz; S.changed(); }),
     B(210, 596, 180, 52, () => `Red edge: ${onOff(bc().red)}`, () => { bc().red = !bc().red; S.changed(); }),
-    B(400, 596, 180, 52, 'Reset counts', () => { a.box.resetCounts(); a.contact.reset(); }),
+    B(400, 596, 180, 52, () => `Probe to joint: ${onOff(bc().passFront)}`, () => { bc().passFront = !bc().passFront; S.changed(); }, { size: 19 }),   // v4.2
     T(20, 656, 560, 210, () => { const v = a.box.contactView(); return [...v.lines, v.hits, `Scope sheath scuffs on cartilage: ${a.contact.total()}`, v.other, v.last].filter(Boolean).join('\n'); },
       { size: 20, wrap: true, lineHeight: 27 }),
   ];
@@ -139,7 +145,7 @@ export function createMenu(a) {
     T(20, 376, 560, 60, () => a.kneePose.text(), { size: 20, wrap: true, color: COLORS.good }),
     T(20, 438, 560, 64, () => motionText(), { size: 18, wrap: true, color: COLORS.info, lineHeight: 24 }),
     T(20, 506, 560, 180, () => a.box.placeText() || 'Calibrate the box first (Box page).', { size: 20, wrap: true }),
-    T(20, 692, 560, 92, 'Motion = this knee\'s own robot data (Open Knee(s) oks003). Holes: AL + AM for all (0° = flat, patella up); with TOP-AM cut, extension + valgus use TOP + TOP-AM; figure-of-4 (medial side up) uses LOW + AL when LOW is 35 mm below AL.',
+    T(20, 692, 560, 92, () => `Motion = this knee's own robot data (Open Knee(s) oks003). Holes: AL + AM for all (0° = flat, patella up); with TOP-AM cut, extension + valgus use TOP + TOP-AM; figure-of-4 (medial side up) uses LOW + AL when LOW is ${KS.alAmMM.toFixed(0)} mm below AL.`,
       { size: 17, wrap: true, color: '#8fb0b8', lineHeight: 22 }),
     T(20, 792, 560, 30, () => a.tipText(), { size: 21, color: COLORS.info }),
   ];

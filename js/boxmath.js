@@ -238,7 +238,8 @@ export function sitePair(frame, site) {
   const ids = SITES[site], a = frame && ids && frame.holes[ids.al], b = frame && ids && frame.holes[ids.am];
   return a && b ? { al: a.p, am: b.p, n: a.n, ids } : null;
 }
-/** v4.0: LOW counts only near its place: straight below AL by the knee's AL–AM spacing (~35 mm), within 25 mm. */
+/** v4.0: LOW counts only near its place: straight below AL by the knee's AL–AM spacing (true size ~35 mm; v4.2: belowM =
+ *  the spacing at the knee size in use), within 25 mm. */
 export const LOW_BELOW_M = 0.035, LOW_TOL_M = 0.025;
 export function lowOK(frame, belowM = LOW_BELOW_M) {
   const L = frame && frame.holes.low, A = frame && frame.holes.al;
@@ -246,10 +247,10 @@ export function lowOK(frame, belowM = LOW_BELOW_M) {
 }
 /** The site a knee position uses: extension / valgus on TOP + TOP-AM when TOP-AM is cut, figure-of-4 on LOW + AL when LOW
  *  is in its place, everything else on AL + AM. */
-export function siteFor(id, frame) {
+export function siteFor(id, frame, belowM = LOW_BELOW_M) {
   if (!frame) return 'front';
   if ((id === 'ext' || id === 'valgus') && frame.holes.tam) return 'top';
-  if (id === 'fig4' && lowOK(frame)) return 'low';
+  if (id === 'fig4' && lowOK(frame, belowM)) return 'low';
   return 'front';
 }
 /** v turned about the unit axis k by a radians (Rodrigues). */
@@ -266,9 +267,10 @@ function turnAbout(v, k, a) {
  * back (supine: patella up, foot toward the user). Figure-of-4 (turn 1) then turns the knee 90° about the femur so the
  * MEDIAL side is up (lateral side down), whatever the LOW hole's place.
  * top site: front of the knee up (out of TOP), medial = TOP -> TOP-AM.
- * The AL portal sits EXACTLY on its hole (the scope's hole); the AM portal lies toward the AM hole. The knee is true size
- * (never stretched), so when the box holes are not spaced like its portals the AM portal misses its hole (errMM.am, warning
- * above 10 mm). A LEFT knee is drawn mirrored (R has det −1). Returns { R (9, row-major), t (3), errMM: {al, am}, handedOK,
+ * The AL portal sits EXACTLY on its hole (the scope's hole); the AM portal lies toward the AM hole. The knee is never
+ * stretched (v4.2: one uniform size, js/kneescale.js), so when the box holes are not spaced like its portals the AM portal
+ * misses its hole (errMM.am, warning above 10 mm). portalsMM = the portals in the pose NOW (js/knee.js portalsNow).
+ * A LEFT knee is drawn mirrored (R has det −1). Returns { R (9, row-major), t (3), errMM: {al, am}, handedOK,
  * text, warn, portals (room), scan: { al, am } (portal points, scan frame), site, ids, side, turned }.
  */
 export function kneePlacement(frame, tib, portalsMM = PORTAL_DEFAULT_MM, site = 'front', opt = {}) {
@@ -309,8 +311,8 @@ export function kneePlacement(frame, tib, portalsMM = PORTAL_DEFAULT_MM, site = 
   const text = !handedOK ? `Knee NOT placed right: AL and AM are on the wrong sides for a ${left ? 'left' : 'right'} knee. Seen from the front, AL must be on the ${left ? 'right' : 'left'}. Calibrate again.`   // side words in small letters: the hand swap (js/hands.js) flips only capital LEFT / RIGHT
     : turned ? `${Side} knee, figure-of-4 (medial side up): AL portal exactly on the AL hole. No LOW hole for the AM portal: see the Pos page.`
     : `${Side} knee: AL portal exactly on the ${hAL} hole, AM portal ${errMM.am.toFixed(1)} mm from the ${hAM} hole` +
-      (far ? `. WARNING: your ${hAL} and ${hAM} holes are ${boxMM.toFixed(0)} mm apart, this knee's portals ${kneeMM.toFixed(0)} mm (true size, never stretched). ` +
-        `Cut a new ${hAM} hole ${kneeMM.toFixed(0)} mm from ${hAL} for the probe.` : '.');
+      (far ? `. WARNING: your ${hAL} and ${hAM} holes are ${boxMM.toFixed(0)} mm apart, this knee's portals ${kneeMM.toFixed(0)} mm (never stretched). ` +
+        `Cut a new ${hAM} hole ${kneeMM.toFixed(0)} mm from ${hAL} for the probe, or Knee page: Knee size "Your holes".` : '.');
   return { R, t, errMM, handedOK, text, warn, portals: { al, am }, scan: { al: pal, am: pam }, site, ids: pr.ids, side: left ? 'left' : 'right', turned };
 }
 

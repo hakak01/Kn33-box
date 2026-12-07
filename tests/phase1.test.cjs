@@ -19,7 +19,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     const f = path.join(dir, m[3]);
     r.fulfill({ path: f, contentType: f.endsWith('.wasm') ? 'application/wasm' : 'application/javascript' });
   });
-  await ctx.addInitScript(IWER + `;window.__dev = new IWER.XRDevice(IWER.metaQuest3); __dev.installRuntime({ forceInstall: true });`);
+  await ctx.addInitScript(IWER + `;window.__dev = new IWER.XRDevice(IWER.metaQuest3); __dev.installRuntime({ forceInstall: true });` +
+    // v4.2: these checks are written for the TRUE-size knee (AL–AM 35 mm); KNEE_SIZE=sawbone runs them on the default size
+    `if (!localStorage.getItem('kn33-box-settings-v1')) localStorage.setItem('kn33-box-settings-v1', JSON.stringify({ box: { kneeSize: '${process.env.KNEE_SIZE || 'true'}' } }));`);
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_TUNNEL_CONNECTION_FAILED/.test(m.text())) errors.push(m.text()); });
@@ -29,13 +31,13 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 
   // ---- knee files
   const k = await page.evaluate(() => ({ parts: Object.keys(__app.knee.parts).length, n: __app.knee.man.numbers, fields: Object.keys(__app.knee.sdf.fields),
-    portals: __app.settings.box.portals, txt: document.getElementById('numbers').textContent, vis: __app.knee.group.visible }));
+    portals: __app.settings.box.portals, s: __app.knee.man.scale, txt: document.getElementById('numbers').textContent, vis: __app.knee.group.visible }));
   ok(k.parts === 14 && k.vis, `14 knee parts loaded and shown (desktop)`);
   ok(['femur', 'tibia', 'patella', 'menisci'].every(f => k.fields.includes(f)), 'SDF fields femur, tibia, patella, menisci');
-  ok(/AL–AM \d/.test(k.txt) && /MRI flexion/.test(k.txt), 'web page shows the knee numbers');
-  ok(Math.abs(Math.hypot(...k.portals.al.map((x, i) => x - k.portals.am[i])) - k.n.alAmMM) < 0.2, `settings.box.portals = the knee's portals (AL–AM ${k.n.alAmMM} mm)`);
+  ok(/AL–AM \d/.test(k.txt) && /True oks003/.test(k.txt) && /size/.test(k.txt), 'web page shows the knee numbers + size');
+  ok(Math.abs(Math.hypot(...k.portals.al.map((x, i) => x - k.portals.am[i])) - k.n.alAmMM * k.s) < 0.2 * k.s, `settings.box.portals = the knee's portals (AL–AM ${(k.n.alAmMM * k.s).toFixed(1)} mm, size ×${k.s.toFixed(2)})`);
   // SDF sense: 4 mm above the medial plateau is outside the tibia, 15 mm below it inside
-  const sd = await page.evaluate(() => { const F = __app.knee.sdf.fields; return { j: F.tibia.dist(0.018, 0.004, 0), t: F.tibia.dist(0.018, -0.015, 0) }; });
+  const sd = await page.evaluate(() => { const F = __app.knee.sdf.fields, s = __app.knee.man.scale; return { j: F.tibia.dist(0.018 * s, 0.004 * s, 0), t: F.tibia.dist(0.018 * s, -0.015 * s, 0) }; });
   ok(sd.j > 0 && sd.t < 0, `tibia field: above the medial plateau outside (${(sd.j * 1000).toFixed(1)} mm), 15 mm below it inside (${(sd.t * 1000).toFixed(1)} mm)`);
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'desk-right.png') });
   await page.click('#btnSide');
@@ -85,7 +87,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });
     return page.evaluate(() => __app.box.frame && __app.box.step === 'idle');
   };
-  const sp = k.n.alAmMM / 1000;   // holes spaced like the knee portals
+  const sp = k.n.alAmMM * k.s / 1000;   // holes spaced like the knee portals (v4.2: at the knee size)
   ok(await calibrate([-sp / 2, 1.2, -0.5], [sp / 2, 1.2, -0.5], [0, 1.26, -0.58]), 'box calibrated (touch AL, AM, TOP; A skips LOW, TOP-AM)');
   ok(await page.evaluate(() => JSON.parse(localStorage.getItem('kn33-box-settings-v1')).box.cal.has === true && !localStorage.getItem('knee-mr-settings-v1')),
     "saved under Kn33-box's own key (not Kn33-arthos')");

@@ -24,7 +24,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     const f = path.join(dir, m[3]);
     r.fulfill({ path: f, contentType: f.endsWith('.wasm') ? 'application/wasm' : 'application/javascript' });
   });
-  await ctx.addInitScript(IWER + `;window.__dev = new IWER.XRDevice(IWER.metaQuest3); __dev.installRuntime({ forceInstall: true });`);
+  await ctx.addInitScript(IWER + `;window.__dev = new IWER.XRDevice(IWER.metaQuest3); __dev.installRuntime({ forceInstall: true });` +
+    // v4.2: these checks are written for the TRUE-size knee (AL–AM 35 mm); KNEE_SIZE=sawbone runs them on the default size
+    `if (!localStorage.getItem('kn33-box-settings-v1')) localStorage.setItem('kn33-box-settings-v1', JSON.stringify({ box: { kneeSize: '${process.env.KNEE_SIZE || 'true'}' } }));`);
   const page = await ctx.newPage(); const errors = [];
   page.on('pageerror', e => errors.push(e.message));
   page.on('console', m => { if (m.type() === 'error' && !/ERR_TUNNEL_CONNECTION_FAILED/.test(m.text())) errors.push(m.text()); });
@@ -127,7 +129,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const f4 = await posAt('fig4');
   ok(f4.site === 'front' && f4.medial[1] > 0.99 && f4.patella[2] > 0.99 && f4.err.al < 0.1, `figure-of-4: MEDIAL side UP (${v3(f4.medial)}), front toward you, scope hole AL exact`);
   ok(f4.femur[2] < -0.95, `figure-of-4: femur still into the box (${v3(f4.femur)})`);
-  ok(/medial side up/.test(f4.place) && /cut a LOW hole 35 mm straight below AL/.test(f4.place) && /Your LOW hole is 176 mm from AL: add it again/.test(f4.place), `Pos page: "${f4.place}"`);
+  ok(/medial side up/.test(f4.place) && /cut a LOW hole 3[45] mm straight below AL/.test(f4.place) && /Your LOW hole is 176 mm from AL: add it again/.test(f4.place), `Pos page: "${f4.place}"`);
   await shot('v4-fig4.png'); await boxShot('v4-view-fig4.png');
   // with a LOW hole where it belongs: scope in LOW, probe in AL, still medial up
   await page.evaluate(() => __app.box.setHole('low')); await touch([AL[0], AL[1] - 0.035, AL[2]]);

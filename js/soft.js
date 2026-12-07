@@ -21,6 +21,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { settings } from './settings.js';
 import { loadSDF } from './sdf.js';
+import { KS, scaleSDF } from './kneescale.js';
 import { scopeLook, wetMaterial, vesselTexture } from './optics.js';
 
 const DIR = 'models/knee/', FILE = DIR + 'soft.glb', INFO = DIR + 'soft.json';   // Kn33-box: built around this knee
@@ -180,6 +181,10 @@ export class Soft {
       const src = gltf.scene.getObjectByName(p.key);
       if (!src || !src.isMesh || !src.geometry.attributes._soft) continue;
       const geo = src.geometry;
+      if (KS.s !== 1) {                 // v4.2 knee size (js/kneescale.js): positions are interleaved with _SOFT: unpack them first
+        if (geo.attributes.position.isInterleavedBufferAttribute) geo.setAttribute('position', geo.attributes.position.clone());
+        geo.scale(KS.s, KS.s, KS.s);
+      }
       geo.computeVertexNormals();
       geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);   // it moves in the shader: never cull it
       // Phase 4: wet look (clear coat), villi / lobule bumps, light fall-off + haze (js/optics.js); the push + colour first
@@ -201,7 +206,7 @@ export class Soft {
       this.meshes[p.key] = mesh;
       this.group.add(mesh);
     }
-    if (info.cavity) this.cavity = await loadSDF(DIR + info.cavity).catch(err => { console.warn('soft cavity not loaded', err); return null; });
+    if (info.cavity) this.cavity = await loadSDF(DIR + info.cavity).then(f => scaleSDF(f, KS.s)).catch(err => { console.warn('soft cavity not loaded', err); return null; });
     this.info = info;
     return true;
   }

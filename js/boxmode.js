@@ -33,7 +33,9 @@ export class BoxMode {
   /** ctx: { scene, rod, probe, rodMount, probeMount, scopeTip(), scopeLine() -> { a, d, L } (raw grip), headPos(), frozen(role), pulse(role,k,ms), changed(),
    *  tibia() (atlas tibia frame), poseNow() -> { flex (°), turn (figure-of-4 0..1) } the knee's flexion now (animated),
    *  poseId() (knee position id while positions work, else 'flex90'),
-   *  kneeSDF() -> { toScan (Matrix4 room -> scan), hard(x,y,z), men(x,y,z), tissue(p) } | null (step 4: the knee's surfaces) } */
+   *  kneeSDF() -> { toScan (Matrix4 room -> scan), hard(x,y,z), men(x,y,z), tissue(p), inJoint(p) (true / false / null = no
+   *  cavity field), outside(p) (out of the joint, not in bone) } | null (step 4: the knee's surfaces),
+   *  portalsNow() (v4.2: portal points in the pose now, mm) } */
   constructor(ctx) {
     this.c = ctx;
     this.frame = null;                   // active box frame (after calibration or "Use saved calibration")
@@ -63,6 +65,7 @@ export class BoxMode {
     this.push = { scope: new PushTracker(), probe: new PushTracker() };
     this.stopD = { scope: null, probe: null };
     this.menEng = null;                  // probe pressing a meniscus in (meniscus give, boxmath giveStop) or null
+    this.probeIn = false;                // v4.2 "Probe to joint": the probe's tip has reached the joint (from then on it stops)
     this.flash = ''; this.flashT = 0; this.lastHit = '';
   }
 
@@ -74,7 +77,11 @@ export class BoxMode {
 
   // ---------- step 2: knee in the box ----------
   /** v25.0: the hole pair the knee sits on for the current position ('front' | 'top' | 'low'). */
-  siteNow() { return siteFor(this.c.poseId ? this.c.poseId() : 'flex90', this.frame); }
+  siteNow() { return siteFor(this.c.poseId ? this.c.poseId() : 'flex90', this.frame, this.kneeAlAmM()); }
+  /** v4.2: the knee's AL–AM portal spacing (m) at its size now (true ~35 mm; Sawbone size 65 mm). */
+  kneeAlAmM() { const p = this.portals(); return p ? dist(p.al, p.am) / 1000 : 0.035; }
+  /** v4.2: the knee's portal points (mm, knee frame) in its pose now (they follow the patellar tendon), else the files' ones. */
+  portals() { return (this.c.portalsNow && this.c.portalsNow()) || S.settings.box.portals; }
   /** Knee pose { R, t } (scan frame -> room, as reg.T) + portals, site, text… or null: box mode off, box not calibrated, or no atlas
    *  yet. When the position changes to another hole pair the knee slides there in ANIM_S (as the femur moves, js/kneepose.js). */
   kneeT() {
@@ -83,8 +90,9 @@ export class BoxMode {
     if (!tib) return null;
     const f = this.frame, site = this.siteNow(), pn = (this.c.poseNow && this.c.poseNow()) || { flex: 90, turn: 0 };
     const opt = { side: S.settings.box.side === 'left' ? 'left' : 'right', flexDeg: +pn.flex.toFixed(2), turn: +pn.turn.toFixed(3) };
-    const key = JSON.stringify([site, f.holes.al.n, HOLE_IDS.map(id => f.holes[id] ? f.holes[id].p : 0), tib.J, S.settings.box.portals, opt]);
-    if (key !== this._pk) { this._pk = key; this._target = kneePlacement(f, tib, S.settings.box.portals, site, opt); }
+    const portals = this.portals();
+    const key = JSON.stringify([site, f.holes.al.n, HOLE_IDS.map(id => f.holes[id] ? f.holes[id].p : 0), tib.J, portals, opt]);
+    if (key !== this._pk) { this._pk = key; this._target = kneePlacement(f, tib, portals, site, opt); }
     if (site !== this._site) {           // another hole pair: move there from where the knee is now
       this._from = this._site !== undefined && this._last ? this._last : null; this._site = site; this._t0 = this.t;
     }
@@ -399,7 +407,7 @@ export class BoxMode {
     for (const [name, mount, role] of [['scope', this.c.rodMount, 'right'], ['probe', this.c.probeMount, 'left']]) {
       const cur = this.cur[name], tr = this.push[name];
       const st = k && cur.id ? this._stop(name, mount, cur, k, s) : null;
-      if (!st) { this.stopD[name] = null; if (name === 'probe') this.menEng = null; }
+      if (!st) { this.stopD[name] = null; if (name === 'probe') { this.menEng = null; if (!cur.id) this.probeIn = false; } }
       cur.stop = st;
       for (const e of tr.update(st, hitM)) this._event(e, name, role);
       const b = s.buzz ? tr.buzz(hitM) : 0;
@@ -420,6 +428,10 @@ export class BoxMode {
     } else {   // probe: the bend is on the rod line; the hook leg and its round tip stick out sideways. A meniscus gives a little.
       const w = this.c.probe.pointsWorld(), t = w.tip.applyMatrix4(M), c = w.corner.applyMatrix4(M), o = t.sub(c).toArray();
       pts = HOOK_K.map(q => ({ o: o.map(x => x * q), r: STOP.probeR, men: true }));
+      if (s.passFront && k.inJoint && this._passFront(hole, d, o, h.depth, k, () => clearance(pts, hole, d, k.hard, k.men)(h.depth))) {
+        this.stopD[name] = h.depth; this.menEng = null;    // v4.2: on its way to the joint nothing stops it; the stop starts here
+        return { D: h.depth, push: 0, stopped: false, clear: Infinity, tissue: '', front: true };
+      }
       ({ r, eng } = giveStop(pts, hole, d, k.hard, k.men, this.stopD[name], h.depth, s.giveMM / 1000, this.menEng, p => gradient(k.men, p, 0.0005)));
       this.menEng = eng;
     }
@@ -433,6 +445,24 @@ export class BoxMode {
     }
     return r;
   }
+
+  /**
+   * v4.2 "Probe to joint" (settings.box.contact.passFront): the probe passes whatever lies in FRONT of the joint (bone or
+   * cartilage met outside the joint cavity: the patella, the front edge of a condyle or of the tibia), so it always reaches
+   * the joint to learn triangulation. True = still on its way in (no stop this frame). The probe is IN once its real tip
+   * (hand depth) is in the joint fluid (js/kneeparts.js inCavity) with the whole hook free (clearNow() >= 0); from then on
+   * bone, cartilage and menisci stop it as before. It is out again when the real tip is back outside the cavity (not in
+   * bone) or the probe leaves the hole. hole, d = rod line, o = bend -> round tip (scan frame); depth = hand depth of the bend.
+   */
+  _passFront(hole, d, o, depth, k, clearNow) {
+    const tip = [0, 1, 2].map(i => hole[i] + d[i] * depth + o[i]), inJ = k.inJoint(tip);
+    if (inJ === null) return false;                        // no cavity field: the old stop everywhere
+    if (!this.probeIn) { if (inJ && clearNow() >= 0) this.probeIn = true; return !this.probeIn; }
+    if (!inJ && k.outside(tip)) this.probeIn = false;      // pulled back out in front of the joint
+    return !this.probeIn;
+  }
+  /** v4.2: the probe is on its way to the joint (passing the front of the knee): the drawn probe follows the hand. */
+  get probeFront() { const st = this.cur.probe.stop; return !!(st && st.front); }
 
   /** Buzz + monitor flash for a contact event of one instrument. */
   _event(e, name, role) {
@@ -469,6 +499,7 @@ export class BoxMode {
     if (!this.on || !this.frame) return `${N}: ${this.on ? 'box not calibrated' : 'box mode off'}`;
     if (!c.id) return `${N}: not in a hole`;
     if (!st) return `${N}: in ${HOLE_NAMES[c.id]} · ${S.settings.box.contact.on ? 'no knee surfaces (ATLAS view?)' : 'contact stop OFF'}`;
+    if (st.front) return `${N}: on its way to the joint (passes the front of the knee)`;   // v4.2 "Probe to joint"
     if (tr.on || st.stopped) return `${N}: ON ${st.tissue || tr.tissue || 'surface'} · push ${(st.push * 1000).toFixed(1)} mm`;
     return `${N}: free ${st.clear >= 0.01 ? 'more than 10' : (Math.max(0, st.clear) * 1000).toFixed(1)} mm`;
   }

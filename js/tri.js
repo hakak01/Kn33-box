@@ -14,6 +14,7 @@ import * as THREE from 'three';
 import { settings, changed } from './settings.js';
 import { SCOPE_LAYER } from './scope.js';
 import { TRI, DRILL, DRILL_SEE, inPicture, arrowOf, lineClear, segDist, axisAngle, TriStats, TriDrill, clock } from './trimath.js';
+import { KS } from './kneescale.js';
 
 export { DRILL };
 export const REACH_STEPS = [2, 3, 4, 5];   // "Reach" button (mm)
@@ -50,7 +51,7 @@ export class Triangulation {
 
   /** Drill target i (scan frame, metres), moved with the meniscus trace warp. */
   point(i) {
-    const q = DRILL[i], p = q.p.map(x => x / 1000);
+    const q = DRILL[i], p = q.p.map(x => x * KS.s / 1000);   // v4.2: mm as built, true size -> knee size
     return this.parts.followPoint(p, q.follows);   // meniscus warp, or (box knee positions) the femur
   }
 
@@ -138,7 +139,7 @@ export class Triangulation {
     if (!why) {
       tipScan = this.probe.tipWorld(_w).applyMatrix4(sc.toScan).toArray();
       this.probePts = sc.probeScan();   // the probe pushes soft tissue (js/soft.js): not in the way there
-      if (sc.hardDist(...tipScan) * 1000 > TRI.jointMM) L.why = 'Probe tip not in the joint.';
+      if (sc.hardDist(...tipScan) * 1000 > TRI.jointMM * KS.s) L.why = 'Probe tip not in the joint.';
       else {
         const r = this.look(tipScan);
         const redOut = sc.tissue && sc.tissue.amount > 0.5;
@@ -160,7 +161,7 @@ export class Triangulation {
     this.marker.material.color.setHex(D.step === 'touch' ? 0x3fe07a : 0xffd23f);
     let seen = false, tipMM = null;
     if (sc.lensScan && !sc.outside && !(sc.tissue && sc.tissue.amount > 0.5)) {
-      const r = this.look(p, DRILL_SEE);
+      const r = this.look(p, { ...DRILL_SEE, maxMM: DRILL_SEE.maxMM * KS.s });
       seen = !r.why;
       this.target = { ...r, seen };
     } else this.target = { why: 'no scope', seen: false };

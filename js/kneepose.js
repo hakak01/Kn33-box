@@ -6,6 +6,7 @@
 // (maths: js/posemath.js; drawing, stop rule, soft tissue: js/parts.js setPose). Only in box mode with the atlas view.
 import * as S from './settings.js';
 import { buildPoseModel, solvePose, poseParams, lerpParams, POSE_IDS, POSE_NAMES, ANIM_S } from './posefit.js';   // Kn33-box: the adapter for a knee at rest in extension
+import { KS } from './kneescale.js';
 import { tibiaFrame } from './boxmath.js';
 
 const same = (a, b) => !!a && !!b && Math.abs(a.flex - b.flex) < 1e-6 && Math.abs(a.open - b.open) < 1e-6 && Math.abs(a.turn - b.turn) < 1e-6;
@@ -43,7 +44,7 @@ export class KneePose {
     patV.set(pat); patV.set(patCart, pat.length);
     const level = this.cfg.level !== false;   // v24.0: both condyles sit on the tibia (lateral not lifted as in the scan)
     const m = buildPoseModel({ tib, cartV: pos('femoral_cartilage'), cartN: A.femoral_cartilage.geometry.attributes.normal.array,
-      femV: pos('femur'), tibV: pos('tibia'), patV, patCartV: patCart, level,
+      femV: pos('femur'), tibV: pos('tibia'), patV, patCartV: patCart, level, scale: KS.s,   // v4.2: knee size (js/kneescale.js)
       tibDist: level ? (x, y, z) => B.tibia.dist(x, y, z) : (x, y, z) => Math.min(B.tibia.dist(x, y, z), P.menDist(x, y, z)),
       femDist: (x, y, z) => B.femur.dist(x, y, z) });
     if (m.error) { this.err = m.error; console.warn('knee positions:', m.error); return null; }
