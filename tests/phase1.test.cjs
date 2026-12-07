@@ -86,7 +86,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     return page.evaluate(() => __app.box.frame && __app.box.step === 'idle');
   };
   const sp = k.n.alAmMM / 1000;   // holes spaced like the knee portals
-  ok(await calibrate([-sp / 2, 1.2, -0.5], [sp / 2, 1.2, -0.5], [0, 1.26, -0.42]), 'box calibrated (touch AL, AM, TOP; A skips LOW, TOP-AM)');
+  ok(await calibrate([-sp / 2, 1.2, -0.5], [sp / 2, 1.2, -0.5], [0, 1.26, -0.58]), 'box calibrated (touch AL, AM, TOP; A skips LOW, TOP-AM)');
   ok(await page.evaluate(() => JSON.parse(localStorage.getItem('kn33-box-settings-v1')).box.cal.has === true && !localStorage.getItem('knee-mr-settings-v1')),
     "saved under Kn33-box's own key (not Kn33-arthos')");
   await sleep(300);
@@ -115,7 +115,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   await sleep(300);
   const w = await page.evaluate(() => { const p = __app.box.kneeT(); return { ok: p.handedOK, text: p.text }; });
   ok(!w.ok && /left knee/.test(w.text), 'left knee in a right-knee box: wrong-sides warning');
-  ok(await calibrate([sp / 2, 1.2, -0.5], [-sp / 2, 1.2, -0.5], [0, 1.26, -0.42]), 'box calibrated again, AL on the right');
+  ok(await calibrate([sp / 2, 1.2, -0.5], [-sp / 2, 1.2, -0.5], [0, 1.26, -0.58]), 'box calibrated again, AL on the right');
   await sleep(300);
   const lf = await page.evaluate(() => { const p = __app.box.kneeT(); return p && { ok: p.handedOK, err: p.errMM, det: __app.knee.group.matrix.determinant(), text: p.text,
     med: [p.R[0], p.R[3], p.R[6]], up: [p.R[1], p.R[4], p.R[7]], front: [p.R[2], p.R[5], p.R[8]] }; });

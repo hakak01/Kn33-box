@@ -109,7 +109,14 @@ v4.0 BUILT (first headset test, user's box: AL–AM 67 mm, LOW 176 mm from AL, n
 - Hand swap: js/hands.js (Kn33-arthos, unchanged), xr.setSwap, panel words (side words in small letters stay).
 - Probe hook turn: probe-hand stick x (180°/s, hookDeg saved on release); controller roll also turns it (fulcrum keeps roll).
 - Tests: tests/v4.test.cjs (25 checks), knee.test.mjs (leg holder, left knee), box / phase1 / phase2 limits (AL exact).
-Next: headset test of v4.0 (PROGRESS.md list); probe calibration, drill, tour on the headset.
+v4.1 BUILT (second headset photo: right knee drawn OUTSIDE the box, femur pointing away; holes on the long side wall,
+user standing at the short end):
+- Inside of the box (boxmath boxFrame, f.inBy): 1. the TOP hole side (TOP is on the lid, so over the inside; used when it
+  is >= 10 mm level behind the AL–AM wall), 2. the rod direction handle -> tip at AL + AM while calibrating (boxmode dirs),
+  3. away from the head (old rule, wrong when the head is level with the box inside). Saved boxes are fixed too (TOP).
+- Exit MR button at the bottom of every panel page (press twice within 3 s). Panel 0.57 m tall (H 1020 px).
+- Tests: box.test (inside rules), v4.test (+3: inBy top, exit 1st / 2nd press); test boxes now have TOP inside the box.
+Next: headset test of v4.1 (PROGRESS.md list); probe calibration, drill, tour on the headset.
 ### Later — meniscal tears, ACL cases
 
 ## Box mode reference (from Kn33-arthos SPEC "Box mode", unchanged)

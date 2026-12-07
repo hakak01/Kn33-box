@@ -42,7 +42,7 @@ export class BoxMode {
     this.sampler = new Sampler(0.5, 0.003);
     this.swing = new LineSampler();       // swing method: rod lines for 3 s
     this._progT = 0;
-    this.pts = {};                       // touched centres during a calibration
+    this.pts = {}; this.dirs = {};       // touched centres (+ rod directions) during a calibration
     this.msg = ''; this.t = 0;
     this.lock = { scope: new HoleLock(), probe: new HoleLock() };
     this.cur = { scope: { id: null, f: null }, probe: { id: null, f: null } };   // this frame
@@ -142,7 +142,7 @@ export class BoxMode {
   }
   /** Calibration step running (any hole of "Calibrate box"). */
   calibrating() { return STEPS.includes(this.step); }
-  startCalibrate() { this.pts = {}; this.step = 'al'; this.sampler.reset(); this.swing.reset(); this.msg = this._ask('al'); this.c.changed(); }
+  startCalibrate() { this.pts = {}; this.dirs = {}; this.step = 'al'; this.sampler.reset(); this.swing.reset(); this.msg = this._ask('al'); this.c.changed(); }
   cancel() { this.step = 'idle'; this.retouchId = null; this.oneId = null; this.sampler.reset(); this.swing.reset(); this.msg = 'Cancelled.'; this.c.changed(); }
   /** Box page button: swing <-> touch (not while a hole is being recorded). */
   toggleMethod() {
@@ -210,7 +210,8 @@ export class BoxMode {
   _sampled(r) {
     this.c.pulse('right', r.ok ? 0.5 : 0.2, r.ok ? 40 : 90);
     if (!r.ok) { this.msg = `Moved ${r.spreadMM.toFixed(1)} mm while sampling (limit 3 mm). Hold still and press the trigger again.`; return; }
-    this._gotPoint(r.mean, '');
+    const ln = this.c.scopeLine();               // v4.1: rod direction (into the hole) tells the inside of the box
+    this._gotPoint(r.mean, '', ln ? ln.d : null);
   }
 
   /** Swing finished: hole point from the rod lines, or the reason it failed. */
@@ -219,11 +220,12 @@ export class BoxMode {
     this.lastSwing = r;
     this.c.pulse('right', g.ok ? 0.5 : 0.2, g.ok ? 40 : 90);
     if (!g.ok) { this.msg = g.text; return; }
-    this._gotPoint(r.p, ` (${g.text})`);
+    this._gotPoint(r.p, ` (${g.text})`, r.dir);
   }
 
-  /** A hole point was measured (touch or swing): hole check, or the next calibration step. note = swing quality text. */
-  _gotPoint(p, note) {
+  /** A hole point was measured (touch or swing): hole check, or the next calibration step. note = swing quality text,
+   *  d = rod direction handle -> tip (or null). */
+  _gotPoint(p, note, d = null) {
     if (this.step === 'retouch') {
       const h = this.frame.holes[this.retouchId], mm = dist(p, h.p) * 1000, pass = mm <= RETOUCH_LIMIT_MM;
       this.msg = `${HOLE_NAMES[this.retouchId]}: ${mm.toFixed(1)} mm from the saved point (target ≤ ${RETOUCH_LIMIT_MM} mm) — ${pass ? 'PASS' : 'FAIL: recalibrate'}${note}`;
@@ -240,12 +242,13 @@ export class BoxMode {
       this.msg = `${HOLE_NAMES[id]} saved${note}. ` + (id === 'low' ? 'Figure-of-4 now lies on LOW + AL.' : 'Extension and valgus now lie on TOP + TOP-AM.');
       return;
     }
-    this.pts[this.step] = [...p];
+    this.pts[this.step] = [...p]; this.dirs[this.step] = d;
     const i = STEPS.indexOf(this.step);
     if (i < 2) { this.step = STEPS[i + 1]; this.msg = `${HOLE_NAMES[STEPS[i]]} saved${note}. Now ${this._ask(this.step)}`; return; }
     // AL, AM, TOP done: build the frame (saved LOW / TOP-AM kept: they are box coordinates), save it; then the optional holes
-    const eye = this.c.headPos();
-    const f = boxFrame(this.pts.al, this.pts.am, this.pts.top, eye, this._extra());
+    const eye = this.c.headPos(), da = this.dirs.al, dm = this.dirs.am;
+    const inward = da && dm ? da.map((v, i) => v + dm[i]) : (da || dm);   // mean rod direction at AL + AM
+    const f = boxFrame(this.pts.al, this.pts.am, this.pts.top, eye, this._extra(), inward);
     this.frame = f; this.step = 'low';
     const c = S.settings.box.cal;
     c.has = true; c.al = [...this.pts.al]; c.am = [...this.pts.am]; c.top = [...this.pts.top]; c.nFront = [...f.holes.al.n];

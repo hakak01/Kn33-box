@@ -22,19 +22,27 @@ const len = a => Math.hypot(a[0], a[1], a[2]);
 const unit = a => { const l = len(a); return l > 1e-9 ? mul(a, 1 / l) : [0, 0, 0]; };
 export const dist = (a, b) => len(sub(a, b));
 
+/** v4.1: TOP at least this far (level) behind the AL–AM wall tells which side is inside; a rod hint must be this sideways. */
+export const TOP_IN_M = 0.01, ROD_IN_MIN = 0.25;
 /**
  * Box frame from the three touched hole centres. origin = AL; x = AL->AM flattened to horizontal; y = up; z = x × y.
- * Inward directions (into the box): front holes = horizontal, perpendicular to x, pointing AWAY from `eye`
- * (the headset position when calibrating, so away from the user); TOP hole = down.
+ * Inward directions (into the box): TOP hole = down; front holes = horizontal, perpendicular to x, toward the INSIDE, found by
+ * (v4.1, first that works): 1. the TOP hole (it is on the lid, so always over the inside), 2. `inward` = the rod direction
+ * (handle -> tip) while AL / AM were calibrated (the rod goes INTO the hole), 3. away from `eye` (the headset position:
+ * wrong when the user stood at the end of the box, which put the knee outside the box in v4.0).
  * extra (v25.0, optional) = { low, tam }: those holes in box coordinates (toBox), or null when not cut.
+ * f.inBy = 'top' | 'rod' | 'eye' (what decided the inside).
  */
-export function boxFrame(al, am, top, eye = null, extra = null) {
+export function boxFrame(al, am, top, eye = null, extra = null, inward = null) {
   let x = unit([am[0] - al[0], 0, am[2] - al[2]]);
   if (len(x) < 0.5) x = [1, 0, 0];                  // AL and AM straight above each other: should not happen
   const y = [0, 1, 0], z = cross(x, y);
-  let n = z;                                        // horizontal and perpendicular to AL->AM
-  if (eye && dot(n, sub(al, eye)) < 0) n = mul(n, -1);   // point away from the user
-  const f = { origin: [...al], x, y, z, holes: { al: { p: [...al], n }, am: { p: [...am], n }, top: { p: [...top], n: [0, -1, 0] } } };
+  const sTop = dot(sub(top, al), z), sRod = inward ? dot(unit(inward), z) : 0;
+  let n = z, inBy = 'eye';                          // horizontal and perpendicular to AL->AM
+  if (Math.abs(sTop) >= TOP_IN_M) { inBy = 'top'; if (sTop < 0) n = mul(n, -1); }        // toward the TOP side
+  else if (Math.abs(sRod) >= ROD_IN_MIN) { inBy = 'rod'; if (sRod < 0) n = mul(n, -1); } // the way the rod went in
+  else if (eye && dot(n, sub(al, eye)) < 0) n = mul(n, -1);                                 // away from the user
+  const f = { origin: [...al], x, y, z, inBy, holes: { al: { p: [...al], n }, am: { p: [...am], n }, top: { p: [...top], n: [0, -1, 0] } } };
   for (const id of EXTRA_IDS) if (extra && extra[id]) f.holes[id] = { p: fromBox(f, extra[id]), n: id === 'tam' ? [0, -1, 0] : n };
   return pairCheck(f);
 }

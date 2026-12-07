@@ -33,7 +33,7 @@ import { Triangulation } from './tri.js';
 import { Tour } from './tour.js';
 import { swapHands } from './hands.js';
 
-export const APP_VERSION = '4.0';
+export const APP_VERSION = '4.1';
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; };
 S.load();
@@ -164,7 +164,7 @@ const tipText = () => {
   const d = knee.hardDist(rod.tipWorld(new THREE.Vector3()).toArray());
   return d === null ? 'Rod tip: knee not placed yet' : d >= 0 ? `Rod tip to bone / cartilage: ${(d * 1000).toFixed(1)} mm` : `Rod tip INSIDE bone by ${(-d * 1000).toFixed(1)} mm`;
 };
-const menu = createMenu({ S, calib, box, knee, tipText, debugLines: () => debug.text().slice(0, 3), scope, kneePose, contact,
+const menu = createMenu({ S, calib, box, knee, tipText, exitMR: () => xr.exit(), debugLines: () => debug.text().slice(0, 3), scope, kneePose, contact,
   probeCal, shaft, tri, tour, parts, swapHands: () => swapHandsNow(),
   monitorHere: () => monitorHere(), monitorText: () => monitorText(), applyScope: () => { scope.applySettings(); S.changed(); },
   setSide: side => { S.settings.box.side = side; S.changed(); refreshPage(); },

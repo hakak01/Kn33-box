@@ -11,11 +11,11 @@ import { DRILL, REACH_STEPS } from './tri.js';
 import { STOPS } from './tour.js';
 import { handWords } from './hands.js';
 
-const W = 600, H = 980, PX_PER_M = 1800;   // 0.33 m × 0.54 m in the room
+const W = 600, H = 1020, PX_PER_M = 1800;  // 0.33 m × 0.57 m in the room
 const T = (x, y, w, h, label, o = {}) => ({ type: 'label', x, y, w, h, label, ...o });
 const B = (x, y, w, h, label, onPress, o = {}) => ({ type: 'button', x, y, w, h, label, onPress, size: 22, ...o });
 
-/** a = { S, calib, box, knee, tipText(), setSide(s), cycleLook(), debugLines(), scope, kneePose, contact, monitorHere(), monitorText(),
+/** a = { S, calib, box, knee, tipText(), exitMR(), setSide(s), cycleLook(), debugLines(), scope, kneePose, contact, monitorHere(), monitorText(),
  *  applyScope(), probeCal, shaft, tri, tour, parts } */
 const next = (list, x) => list[(list.indexOf(x) + 1) % list.length];   // next value of a button's list
 export function createMenu(a) {
@@ -23,9 +23,14 @@ export function createMenu(a) {
   let tab = 'box';
   const tabs = () => [['rod', 'Rod'], ['box', 'Box'], ['scope', 'Scope'], ['pose', 'Pos'], ['knee', 'Knee'], ['probe', 'Probe'], ['drill', 'Drill'],
     ['tour', 'Tour']].map(([id, name], i) => B(20 + i * 70, 16, 66, 52, name, () => setTab(id), { active: () => tab === id, size: 19 }));
+  // v4.1 Exit MR on every page: press twice within 3 s (a stray press must not end the session)
+  let exitT = 0;
+  const exitSure = () => performance.now() - exitT < 3000;
   const common = () => [
-    T(20, 880, 560, 30, 'X = panel here · hold B / Y = leave MR', { size: 20, color: '#8fb0b8' }),
-    T(20, 905, 560, 70, () => a.debugLines().join('\n'), { size: 18, wrap: true, color: '#8fb0b8', lineHeight: 22 }),
+    T(20, 884, 330, 40, 'X = panel here · hold B / Y = leave', { size: 18, color: '#8fb0b8' }),
+    B(360, 878, 220, 50, () => (exitSure() ? 'Press again to exit' : 'Exit MR'), () => { if (exitSure()) { exitT = 0; a.exitMR(); } else exitT = performance.now(); },
+      { size: 20, active: exitSure }),
+    T(20, 936, 560, 70, () => a.debugLines().join('\n'), { size: 18, wrap: true, color: '#8fb0b8', lineHeight: 22 }),
   ];
   const cv = () => calib.view();
   const rod = [

@@ -15,7 +15,7 @@ Save tokens: read only what you need. Plan + per-phase details: SPEC.md (read on
 - Code in metres. Show mm (and degrees) to the user, in the UI and in messages.
 - Settings + calibration in localStorage via js/settings.js (KEY 'kn33-box-settings-v1': Kn33-arthos uses another key on the
   same github.io origin), with Export/Import JSON buttons.
-- Short, commented code. Keep the debug lines working (FPS, controller position).
+- Short, commented code. Keep the debug lines (FPS, controller position) working.
 - No walking/snap-turn in MR: virtual objects stay locked to the real room.
 - Copy tested parts from Kn33-arthos (github.com/hakak01/Kn33-arthos, public) as they are; fix imports only; say which
   extra files a copy needed. Never read Kn33-arthos PROGRESS.md or its /models.
@@ -36,8 +36,7 @@ AL–AM 35.1 mm. LEFT knee = same mesh through a mirror: boxmath kneePlacement o
 - js/main.js: renderer, desktop view, XR, rod + probe mounts ('right' = scope ROLE, 'left' = probe ROLE; Probe page swaps the
   controllers: js/hands.js, xr.setSwap, panel words), calibrations, box mode (poseNow = flexion + fig-4 turn), scope + OR
   monitor, contact, positions + hook twirl (probeStick: probe-hand stick y = flexion, x = hookDeg), drill, tour. window.__app.
-- js/menu.js: pages Rod, Box, Scope, Pos (Flexion 0–90°, Extension, Valgus, Figure-of-4), Knee (side, look, soft tissue),
-  Probe, Drill, Tour.
+- js/menu.js: pages Rod, Box, Scope, Pos, Knee, Probe, Drill, Tour; Exit MR (2 presses) on all.
 - js/knee.js: loads models/knee (+ motion.json), apply(place, look), setPose(F, P, settle) (ligaments follow + sag; menisci
   slide), hardDist / menDist / menField.
 - js/kneemotion.js (plain): motion table blend (motionAt, laxityAt, stressedAt).
@@ -50,6 +49,7 @@ AL–AM 35.1 mm. LEFT knee = same mesh through a mirror: boxmath kneePlacement o
 - Copied (CREDITS.md): xr, panel, settings, track, oneeuro, trackguard, calibmath, calibration, rod, boxmath, boxmode,
   posemath, sdf, regmath, debug, scope, optics, look, contact, contactmath, kneepose, soft, probe, probemath, shaftcal,
   tri, trimath, tour, tourmath, hands; tools/parts stl, close, sdfbuild, isosurf, soft.
+- Box inside (v4.1 boxFrame inBy): TOP side, else rod direction at AL/AM, else head.
 - Knee in the box (v4.0, boxmath kneePlacement): AL portal EXACTLY on its hole (AM misses by the spacing difference; warning
   > 10 mm). Leg holder: femur level into the box, tibia tilts with flexion (0° = flat, patella up, foot toward the user);
   figure-of-4 = turned about the femur, MEDIAL side up. Holes: AL + AM for all; TOP + TOP-AM for ext / valgus if TOP-AM is

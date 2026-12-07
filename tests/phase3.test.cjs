@@ -73,7 +73,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     return page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && __app.box.frame.holes.low && __app.box.frame.holes.tam));
   };
   const sp = await page.evaluate(() => __app.knee.man.numbers.alAmMM / 1000);   // holes spaced like the knee portals
-  const boxR = [[-sp / 2, 1.2, -0.5], [sp / 2, 1.2, -0.5], [-sp / 2, 1.3, -0.44], [-sp / 2, 1.2 - sp, -0.5], [sp / 2, 1.3, -0.44]];
+  const boxR = [[-sp / 2, 1.2, -0.5], [sp / 2, 1.2, -0.5], [-sp / 2, 1.3, -0.56], [-sp / 2, 1.2 - sp, -0.5], [sp / 2, 1.3, -0.56]];
   ok(await calibrate(boxR), 'box calibrated with all 5 holes (AL, AM, TOP, LOW, TOP-AM)');
   await page.waitForFunction(() => __app.kneePose.model && !__app.kneePose.moving(), null, { timeout: 10000 });
 

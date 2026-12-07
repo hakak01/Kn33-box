@@ -3,6 +3,7 @@
 // 1. AL portal exactly on the AL hole (AM misses by the spacing difference, with a warning that says how far apart to cut).
 // 2. Figure-of-4: MEDIAL side up (not the LOW hole's way), right and left knee.
 // 3. Extension: flat on its back, patella up, foot toward the user (leg holder: femur level into the box); 45° half way.
+// 6. v4.1: the inside of the box comes from the TOP hole (not the head); Exit MR button (press twice) on every panel page.
 // 4. Hand swap (Probe page): scope follows the LEFT controller, probe the RIGHT; panel words swap; swap back restores.
 // 5. Probe rotation: probe-hand thumbstick left / right turns the hook; turning the controller about the shaft in a hole too.
 // Run: python3 -m http.server 8123 &  node tests/v4.test.cjs <dir with pkgs/...> http://localhost:8123/index.html [shots dir]
@@ -82,13 +83,14 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   };
 
   // ---- the user's box: AL left, AM 67 mm to the right (right knee), TOP above, LOW 176 mm from AL (not below it)
-  const AL = [-0.0335, 1.2, -0.5], AM = [0.0335, 1.2, -0.5], TOP = [-0.0335, 1.3, -0.44], LOW = [0.1425, 1.2, -0.5];
+  const AL = [-0.0335, 1.2, -0.5], AM = [0.0335, 1.2, -0.5], TOP = [-0.0335, 1.3, -0.56], LOW = [0.1425, 1.2, -0.5];
   await page.evaluate(() => { __app.menu.setTab('box'); __app.settings.box.method = 'touch'; __app.settings.box.side = 'right'; __app.box.startCalibrate(); });
   for (const p of [AL, AM, TOP]) await touch(p);
   await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });
   await page.evaluate(() => __app.box.setHole('low')); await touch(LOW);
   ok(await page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && __app.box.frame.holes.low && !__app.box.frame.holes.tam)),
     'box like the user\'s: AL–AM 67 mm, TOP, LOW 176 mm from AL, no TOP-AM');
+  ok(await page.evaluate(() => __app.box.frame.inBy === 'top' && __app.box.frame.holes.al.n[2] < -0.99), 'v4.1: the inside of the box found from the TOP hole (not from the head)');
   await page.waitForFunction(() => __app.kneePose.model && !__app.kneePose.moving(), null, { timeout: 15000 });
 
   const posAt = async (id, flex) => {
@@ -181,6 +183,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const r1 = await hookDir();
   ok(r1.id === 'am' && Math.abs(ang(r0.h, r1.h) - 60) < 8, `controller turned 60° about the shaft in the AM hole: hook turned ${ang(r0.h, r1.h).toFixed(0)}°`);
   await page.evaluate(() => __app.menu.setTab('probe')); await shot('v4-probe.png');
+
+  // v4.1: Exit MR button on every panel page: the 1st press only asks, the 2nd leaves MR
+  const exitBtn = () => page.evaluate(() => {
+    const it = __app.menu.pages.box.find(i => i.type === 'button' && /exit/i.test(typeof i.label === 'function' ? i.label() : i.label));
+    if (it) it.onPress(); return { has: !!it, label: it ? it.label() : '', on: !!__app.xr.session };
+  });
+  await page.evaluate(() => __app.menu.setTab('box'));
+  const e1 = await exitBtn(); await sleep(500);
+  const e1b = await page.evaluate(() => ({ on: !!__app.xr.session, label: __app.menu.pages.box.find(i => i.type === 'button' && /again/i.test(typeof i.label === 'function' ? i.label() : '')) ? 'again' : '' }));
+  await shot('v4-exit.png');
+  ok(e1.has && e1b.on && e1b.label === 'again', 'Exit MR, 1st press: still in MR, the button says "Press again to exit"');
+  await exitBtn(); await sleep(1500);
+  ok(await page.evaluate(() => !__app.xr.session && !document.getElementById('btnEnter').hidden), 'Exit MR, 2nd press: MR ended, the page shows Enter MR again');
 
   ok(errors.length === 0, `no page errors${errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''}`);
   await browser.close();

@@ -8,15 +8,21 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 const near = (a, b, t = 1e-6) => Math.abs(a - b) < t;
 
 // AL, AM on the front wall (z = -0.5, user at z = +0.5); TOP 5 cm further on the top surface
-const al = [0, 1.0, -0.5], am = [0.05, 0.95, -0.5], top = [0.02, 1.1, -0.45], eye = [0, 1.5, 0.5];
+const al = [0, 1.0, -0.5], am = [0.05, 0.95, -0.5], top = [0.02, 1.1, -0.55], eye = [0, 1.5, 0.5];
 const f = boxFrame(al, am, top, eye);
 ok(near(f.x[1], 0) && near(Math.hypot(...f.x), 1), 'x = AL->AM flattened (horizontal, unit)');
 ok(near(f.holes.al.n[2], -1) && near(f.holes.al.n[1], 0), 'front inward = horizontal, away from the user');
 ok(f.holes.top.n[1] === -1, 'TOP inward = down');
 ok(near(f.alAmM, Math.hypot(0.05, 0.05)), 'AL–AM = 7.1 cm');
-ok(boxFrame(al, am, [0.0, 1.0, -0.5 + 0.07], eye).warn === false, 'AL–TOP within 1 cm of AL–AM: no warning');
+ok(boxFrame(al, am, [0.0, 1.0, -0.5 - 0.07], eye).warn === false, 'AL–TOP within 1 cm of AL–AM: no warning');
 ok(f.warn === true && /WARNING/.test(distText(f)), 'distances differing > 1 cm: warning text');
-ok(boxFrame(al, am, top, [0, 1.5, -1.5]).holes.al.n[2] === 1, 'user on the other side: front inward flips');
+// v4.1: the inside = the TOP side, wherever the user stands (v4.0 used the head: user at the END of the box -> knee outside)
+ok(f.inBy === 'top' && boxFrame(al, am, top, [0, 1.5, -1.5]).holes.al.n[2] === -1, 'inside found from TOP, even with the user behind the box');
+ok(boxFrame(al, am, top, [-0.6, 1.5, -0.6]).holes.al.n[2] === -1, 'user at the end of the box, level with its inside (v4.0: knee outside): inward');
+{ const tw = [0.02, 1.1, -0.505];   // TOP on the wall line: the rod direction decides, else the head
+  const fr = boxFrame(al, am, tw, eye, null, [0.1, -0.2, -1]), fe = boxFrame(al, am, tw, [0, 1.5, -1.5]);
+  ok(fr.inBy === 'rod' && fr.holes.al.n[2] === -1 && boxFrame(al, am, tw, eye, null, [0, -0.2, 1]).holes.al.n[2] === 1, 'TOP on the wall line: the rod direction decides');
+  ok(fe.inBy === 'eye' && fe.holes.al.n[2] === 1, 'no TOP / rod hint: away from the user (old rule)'); }
 
 // fulcrum: handle 30 cm in front of the hole, rod 40 cm long -> depth 10 cm along the line handle->hole
 const H = [0.01, 1.05, -0.2], hole = al, L = 0.4, r = fulcrum(H, L, hole);
@@ -102,7 +108,7 @@ ok(res && !res.ok, 'moving hand: not ok');
 {
   const tib = JSON.parse(fs.readFileSync(new URL('../models/knee/manifest.json', import.meta.url), 'utf8')).tibia;   // Kn33-box knee
   // box seen from the front: user at z=+1 looking toward -z; AL left, AM right (x = AL->AM = +x), 48 mm apart, TOP 48 mm from AL
-  const al = [0, 1, 0], am = [0.048, 1, 0], top = [0.0, 1.1, 0.0 + 0.048];
+  const al = [0, 1, 0], am = [0.048, 1, 0], top = [0.0, 1.1, -0.048];
   const fb = boxFrame(al, am, top, [0.02, 1.3, 1.0]);
   const p = kneePlacement(fb, tib);
   ok(p && p.handedOK && !p.warn, 'knee placed (right knee, AL left of AM seen from the front)');
