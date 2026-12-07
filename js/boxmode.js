@@ -78,7 +78,7 @@ export class BoxMode {
   // ---------- step 2: knee in the box ----------
   /** v25.0: the hole pair the knee sits on for the current position ('front' | 'top' | 'low'). */
   siteNow() { return siteFor(this.c.poseId ? this.c.poseId() : 'flex90', this.frame, this.kneeAlAmM()); }
-  /** v4.2: the knee's AL–AM portal spacing (m) at its size now (true ~35 mm; Sawbone size 65 mm). */
+  /** The knee's AL–AM portal spacing (m) at its size now (v4.3: true 45 mm, average man 50 mm). */
   kneeAlAmM() { const p = this.portals(); return p ? dist(p.al, p.am) / 1000 : 0.035; }
   /** v4.2: the knee's portal points (mm, knee frame) in its pose now (they follow the patellar tendon), else the files' ones. */
   portals() { return (this.c.portalsNow && this.c.portalsNow()) || S.settings.box.portals; }
@@ -338,16 +338,16 @@ export class BoxMode {
     if (name === 'scope') {
       rod.apply();
       const H = rod.aim.position.clone(), dir = new THREE.Vector3(0, 0, -1).applyQuaternion(rod.aim.quaternion);
-      return { H, dir, L: rod.shaft.scale.z };
+      return { H, dir, L: rod.lenM };
     }
     probe.apply();
-    const H = probe.base.position.clone(), v = probe.cornerL.clone().sub(H);   // probe: the shaft end (the bend) is the "tip"
+    const H = probe.baseL.clone(), v = probe.cornerL.clone().sub(H);   // probe: the shaft end (the bend) is the "tip"
     return { H, dir: v.clone().normalize(), L: v.length() };
   }
 
   _fulcrum(name, mount, role, other) {
     const cur = this.cur[name], lock = this.lock[name], was = cur.id;
-    cur.id = null; cur.f = null; cur.L = 0; cur.stop = null;
+    cur.id = null; cur.f = null; cur.L = 0; cur.stop = null; cur.back = 0;
     if (!mount.visible || this.c.frozen(role)) { lock.reset(); this.stopD[name] = null; return; }
     const g = this._geo(name);
     mount.updateMatrixWorld(true);
@@ -438,6 +438,7 @@ export class BoxMode {
     this.stopD[name] = r.D;
     const back = h.depth - r.D;   // the hand is this much further in than the drawn tip: slide the drawn instrument back
     if (back > 1e-7) { mount.position.addScaledVector(V.fromArray(h.d), -back); mount.updateMatrixWorld(true); }
+    cur.back = Math.max(0, back); // v4.3: js/rod.js / js/probe.js setSlide draw it from the controller (not slid away from it)
     r.tissue = '';
     if (r.stopped || r.clear < 0.001) {   // what it touches (only near a surface: the cartilage test costs a BVH query)
       const n = nearestPart(pts, hole, d, k.hard, k.men, r.D, eng);
@@ -544,7 +545,7 @@ export class BoxMode {
       const g = this._geo(name);
       mount.updateMatrixWorld(true);
       const H = g.H.clone().applyMatrix4(mount.matrixWorld), d = g.dir.clone().applyQuaternion(mount.quaternion).normalize();
-      const tip = H.clone().addScaledVector(d, g.L), back = H.clone().addScaledVector(d, -0.05);
+      const tip = H.clone().addScaledVector(d, g.L), back = H.clone().addScaledVector(d, (c.back || 0) - 0.05);   // v4.3: from the hand
       const p = ln.geometry.attributes.position; p.setXYZ(0, back.x, back.y, back.z); p.setXYZ(1, tip.x, tip.y, tip.z); p.needsUpdate = true;
       ln.geometry.computeBoundingSphere();
     }

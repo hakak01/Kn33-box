@@ -161,9 +161,9 @@ export function defaults() {
     // cal = touched hole centres in the room (m) + front inward direction; results = re-touch checks, last 20.
     // method: 'swing' (v21.0, rod through the hole + swing the handle) or 'touch' (tip on the hole centre)
     box: { on: true, side: 'right',   // Kn33-box: box mode is the only mode; side = right | left knee
-      // v4.2 knee size (js/kneescale.js, needs a page reload): 'sawbone' = AL–AM 65 mm (as the Kn33-arthos Sawbones knee),
-      // 'box' = AL–AM = your AL–AM holes, 'true' = the true knee (AL–AM 35 mm). The shape is never changed.
-      kneeSize: 'sawbone',
+      // v4.3 knee size (js/kneescale.js, needs a page reload): 'true' = the real knee (average adult woman, AL–AM 45 mm),
+      // 'man' = 1.12× (average adult man, AL–AM 50 mm). The shape is never changed. Old 'sawbone' / 'box' -> 'true'.
+      kneeSize: 'true',
       overlay: false, method: 'swing',
       cal: { has: false, date: '', method: '', al: [0, 0, 0], am: [0, 0, 0], top: [0, 0, 0], nFront: [0, 0, -1],
         // v25.0: optional holes in BOX coordinates (m from AL: along AL->AM, up, across): low = front wall straight below AL
@@ -223,6 +223,12 @@ export function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) { merge(settings, JSON.parse(raw)); info.saved = true; }
   } catch (e) { console.warn('settings: could not load', e); }
+  fixOld();
+}
+
+/** v4.3: settings from older versions -> today's (the v4.2 'sawbone' / 'box' knee sizes were too big: true size). */
+function fixOld() {
+  if (!['true', 'man'].includes(settings.box.kneeSize)) settings.box.kneeSize = 'true';
 }
 
 export function save() {
@@ -246,6 +252,7 @@ export function exportJSON() {
 export async function importJSON(file) {
   const data = JSON.parse(await file.text());
   merge(settings, data);
+  fixOld();
   save();
   changed();
   return data;

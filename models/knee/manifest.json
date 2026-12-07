@@ -49,20 +49,22 @@
   },
   "portalsMM": {
     "al": [
-      -7.8,
+      -17.8,
       11.5,
-      60.2
+      50
     ],
     "am": [
       27.1,
       8.6,
-      58.2
+      47.5
     ]
   },
   "portalRule": {
     "aboveMM": 10,
+    "alLateralMM": 10,
     "amMedialMM": 10,
-    "skinMM": 3
+    "behindMM": 2,
+    "edgeMM": 3
   },
   "numbers": {
     "condyleWidthMM": 77.1,
@@ -70,7 +72,7 @@
     "plateauDepthMM": 52.7,
     "mriFlexionDeg": 0.7,
     "femurCoronalDeg": 2.3,
-    "alAmMM": 35.1,
+    "alAmMM": 45.1,
     "jointLineMM": {
       "medial": -1.4,
       "lateral": 1.5

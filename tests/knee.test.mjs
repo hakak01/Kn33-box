@@ -16,12 +16,14 @@ ok(n.condyleWidthMM > 65 && n.condyleWidthMM < 90, `condyle width ${n.condyleWid
 ok(n.plateauWidthMM > 60 && n.plateauWidthMM < 85 && n.plateauDepthMM > 40 && n.plateauDepthMM < 60, `plateau ${n.plateauWidthMM} × ${n.plateauDepthMM} mm`);
 ok(Math.abs(n.mriFlexionDeg) < 20, `MRI flexion ${n.mriFlexionDeg}°`);
 ok(P.al[0] < 0 && P.am[0] > 0 && P.al[1] > 0 && P.am[1] > 0 && P.al[2] > 25 && P.am[2] > 25, 'AL lateral, AM medial, both above the joint line and in front');
-ok(n.alAmMM > 20 && n.alAmMM < 50, `AL–AM ${n.alAmMM} mm`);
+ok(n.alAmMM > 40 && n.alAmMM < 50, `AL–AM ${n.alAmMM} mm (v4.3: AL 1 cm lateral to the tendon, AM 1 cm medial)`);
 const total = Object.values(man.tris).reduce((s, x) => s + x, 0);
 ok(total > 120000 && total < 150000 && Object.keys(man.tris).length === 14, `${total} triangles in 14 parts (MCL + LCL since phase 2b)`);
 const raw = zlib.gunzipSync(fs.readFileSync(new URL('../models/knee/knee_sdf.bin', import.meta.url)));
 const sdf = parseSDF(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.byteLength));
 ok(sdf.fields.femur.dist(0, 0.06, 0.02) < -0.01 && sdf.fields.femur.dist(0, 0.06, 0) > 0 && sdf.fields.tibia.dist(0.018, -0.02, 0) < 0, 'femoral shaft 60 mm up sits 20 mm in front of J (behind it: outside); tibia field inside below the medial plateau');
+const mm = v => v.map(x => x / 1000), clear = q => Math.min(...['femur', 'tibia', 'patella', 'menisci'].map(k => sdf.fields[k].dist(...mm(q)) * 1000));
+ok(clear(P.al) > 2 && clear(P.am) > 2, `portals outside bone, cartilage and menisci (AL ${clear(P.al).toFixed(1)} mm, AM ${clear(P.am).toFixed(1)} mm clear)`);
 ok(man.sdf.meanErrMM < 0.05 && man.sdf.sideRightPct > 99, `SDF error ${man.sdf.meanErrMM} mm, side right ${man.sdf.sideRightPct} %`);
 
 // ---- right knee box (AL on the user's left; user at z = +1 looking to -z) and left knee box (AL on the right)
@@ -46,7 +48,7 @@ ok(dist(q, tibPoint(tib, P.al)) < 1e-9, 'toKnee undoes the mirrored placement');
 
 // ---- v4.0: the user's box (AL–AM 67 mm): AL exact, the AM miss told with the knee's own spacing
 const f67 = boxFrame([0.067, 1, 0], [0, 1, 0], [0.03, 1.08, -0.06], eye), p67 = kneePlacement(f67, tib, P, 'front', { side: 'left' });
-ok(p67.errMM.al < 1e-6 && p67.errMM.am > 30 && p67.warn && /35 mm/.test(p67.text), `67 mm box: AL 0.0 mm, AM ${p67.errMM.am.toFixed(1)} mm, "cut a new AM hole 35 mm from AL"`);
+ok(p67.errMM.al < 1e-6 && p67.errMM.am > 15 && p67.warn && /Cut a new AM hole 45 mm from AL/.test(p67.text), `67 mm box: AL 0.0 mm, AM ${p67.errMM.am.toFixed(1)} mm, "Cut a new AM hole 45 mm from AL"`);
 
 // ---- v4.0 leg holder (user at +z looking to −z): 90° hangs, 0° lies flat (patella up, foot toward you), femur level into the box
 for (const [p, side, medX] of [[pR, 'right', 1], [pL, 'left', -1]]) {

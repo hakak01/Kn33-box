@@ -7,6 +7,7 @@ import { settings } from './settings.js';
 import { hookFrame, effective, SHAFT_D_M, TIP_R_M } from './probemath.js';
 import { SCOPE_LAYER } from './scope.js';
 import { scopeLook } from './optics.js';
+import { xray } from './rod.js';
 
 // Probe phase 5: the copy the SCOPE camera sees (layer SCOPE_LAYER only), true scale, satin steel: shaft 3 mm, tapering
 // over the last 2 mm to the bend (1.8 mm), hook leg 1.8 -> 1.4 mm, round tip 1.6 mm. Same tip / bend / shaft line as the
@@ -26,6 +27,7 @@ export class Probe {
     this.tip = new THREE.Mesh(new THREE.SphereGeometry(TIP_R_M * 1.6, 14, 10), new THREE.MeshBasicMaterial({ color: 0xff8a2a }));
     this.base = new THREE.Mesh(new THREE.SphereGeometry(0.004, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff5fd2 }));
     this.group.add(this.shaft, this.hook, this.tip, this.base);
+    xray(this.shaft, 0xc9d1d6, 0.3); xray(this.hook, 0xc9d1d6, 0.4); xray(this.tip, 0xffffff, 0.5);   // v4.3: seen behind the knee
     // the scope's copy (metal, lit by the scope light only)
     const steel = this.steel = scopeLook(new THREE.MeshStandardMaterial({ color: 0xc8ced3, metalness: 0.7, roughness: 0.3 }), 'plain');
     const cone = (r0, r1) => new THREE.Mesh(new THREE.CylinderGeometry(r1, r0, 1, 20, 1), steel);   // r0 at A, r1 at B (seg)
@@ -56,9 +58,10 @@ export class Probe {
     const e = effective(p), f = hookFrame(e.tip, p.hookDeg, undefined, e.axis);
     this.dir = new THREE.Vector3(...f.d);
     const base = f.corner.map((x, i) => x - e.lenM * f.d[i]);   // shaft runs from the clamp end to the hook corner
-    this.base.position.fromArray(base);
+    this.baseL = new THREE.Vector3(...base);         // clamp end of the shaft (grip frame): the TRUE one (the mesh may move)
     this.cornerL = new THREE.Vector3(...f.corner);   // where the shaft bends (grip frame), for contact (js/contact.js)
-    this.seg(this.shaft, base, f.corner);
+    this.lenM = e.lenM;
+    this.setSlide(this.slideM || 0);
     this.seg(this.hook, f.corner, f.tip);
     this.tip.position.fromArray(f.tip);
     const S = this.scope, taper = f.corner.map((x, i) => x - SC.taperM * f.d[i]);   // scope copy
@@ -68,6 +71,16 @@ export class Probe {
     S.elbow.position.fromArray(f.corner);
     S.tip.position.fromArray(f.tip);
     this.tip.material.color.setHex(p.hasTip ? 0x3fe07a : 0xff8a2a);   // green = calibrated, orange = guess
+  }
+
+  /** v4.3: the box contact stop moved the whole probe back by m along its shaft (hook on bone; the hand went further). Draw
+   *  the shaft from the CONTROLLER to the bend (m shorter at the clamp end) so the probe stays on the controller. Drawing
+   *  only: baseL, cornerL, the hook and the tip are unchanged. */
+  setSlide(m = 0) {
+    if (!this.baseL) { this.slideM = m; return; }
+    const s = this.slideM = Math.min(Math.max(0, m), this.lenM - 0.002), b = this.baseL.clone().addScaledVector(this.dir, s);
+    this.base.position.copy(b);
+    this.seg(this.shaft, b.toArray(), this.cornerL.toArray());
   }
 
   /** Tracking lost (js/track.js): the frozen probe is drawn red. */
@@ -84,7 +97,7 @@ export class Probe {
     this.apply();
     this.group.updateWorldMatrix(true, false);
     const M = this.group.matrixWorld;
-    return { tip: this.tip.position.clone().applyMatrix4(M), corner: this.cornerL.clone().applyMatrix4(M), base: this.base.position.clone().applyMatrix4(M) };
+    return { tip: this.tip.position.clone().applyMatrix4(M), corner: this.cornerL.clone().applyMatrix4(M), base: this.baseL.clone().applyMatrix4(M) };
   }
   dirWorld(v = new THREE.Vector3()) { this.apply(); return v.copy(this.dir).applyQuaternion(this.group.getWorldQuaternion(new THREE.Quaternion())); }
 }

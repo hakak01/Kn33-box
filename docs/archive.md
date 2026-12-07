@@ -100,3 +100,12 @@ Try on the headset:
 3. Figure-of-4 with the probe: cut LOW 35 mm straight below AL; Box page: Add LOW (your LOW now is 176 mm from AL).
 4. Probe page: "Probe hand" = scope on the LEFT controller, probe on the RIGHT. Calibrate both once (Rod, Probe pages).
 5. Probe in a hole: probe-hand thumbstick left / right turns the hook; or turn the controller.
+
+## v4.1 (7 Dec 2026): knee outside the box + Exit MR button
+Works (Node tests + headless Quest emulator, all pass; not yet on the headset):
+- The knee was drawn OUTSIDE the box (photo: femur pointing away from the box). Cause: the app guessed the inside of the
+  hole wall from where the head was ("away from the user"); standing at the end of the box fooled it. Now the inside =
+  the TOP hole side (TOP is on the lid); if TOP is right at the wall edge: the way the rod went into AL / AM; head last.
+  Saved boxes are fixed too (they have TOP).
+- Exit MR button at the bottom of every panel page: press once ("Press again to exit"), press again within 3 s.
+Next: headset test: Use saved box (or Calibrate box): knee inside, femur into the box; Exit MR works.

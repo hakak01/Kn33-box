@@ -32,9 +32,9 @@ import { ShaftCal } from './shaftcal.js';
 import { Triangulation } from './tri.js';
 import { Tour } from './tour.js';
 import { swapHands } from './hands.js';
-import { KS, SIZES, sizeText } from './kneescale.js';
+import { KS, SIZES, sizeText, sizeWord } from './kneescale.js';
 
-export const APP_VERSION = '4.2';
+export const APP_VERSION = '4.3';
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; };
 S.load();
@@ -64,7 +64,7 @@ addEventListener('resize', () => { if (renderer.xr.isPresenting) return; camera.
 const knee = new Knee();
 scene.add(knee.group);
 const portalMarks = new THREE.Group();          // desktop view: AL / AM portal points (magenta)
-for (let i = 0; i < 2; i++) portalMarks.add(new THREE.Mesh(new THREE.SphereGeometry(0.003, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff40d0, depthTest: false })));
+for (let i = 0; i < 2; i++) portalMarks.add(new THREE.Mesh(new THREE.SphereGeometry(0.002, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff40d0, depthTest: false })));   // v4.3: 4 mm (a stab incision)
 portalMarks.children.forEach(m => { m.renderOrder = 11; });
 scene.add(portalMarks);
 /** Desktop placement: the knee frame as is (right) or mirrored (left), so the viewer shows the chosen side. */
@@ -99,7 +99,7 @@ const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
     rod.apply();
     const a = rod.aim.position.clone().applyQuaternion(g.quaternion).add(g.position);
     const d = new THREE.Vector3(0, 0, -1).applyQuaternion(rod.aim.quaternion).applyQuaternion(g.quaternion).normalize();
-    return { a: a.toArray(), d: d.toArray(), L: rod.shaft.scale.z };
+    return { a: a.toArray(), d: d.toArray(), L: rod.lenM };
   },
   headPos: () => camera.getWorldPosition(new THREE.Vector3()).toArray(),
   tibia: () => knee.tibia(),
@@ -264,7 +264,7 @@ function placeInFront(obj, fwd, left, down) {
 function refreshPage() {
   const side = S.settings.box.side === 'left' ? 'left' : 'right', m = knee.man;
   $('btnSide').textContent = `Knee side: ${side.toUpperCase()} (tap to change)`;
-  $('btnSize').textContent = `Knee size: ${{ sawbone: 'Sawbone', box: 'your holes', true: 'true' }[KS.mode]} (tap to change)`;
+  $('btnSize').textContent = `Knee size: ${sizeWord()} (tap to change)`;
   if (m) {
     const n = m.numbers;
     const k = KS.s, r = x => (x * k).toFixed(0);
@@ -281,7 +281,7 @@ function showDesk() {
   if (p) ['al', 'am'].forEach((k, i) => portalMarks.children[i].position.set(pl.R[0] * p[k][0] / 1000, p[k][1] / 1000, p[k][2] / 1000));
 }
 $('btnSide').onclick = () => { S.settings.box.side = S.settings.box.side === 'left' ? 'right' : 'left'; S.changed(); refreshPage(); };
-// v4.2 knee size: Sawbone (AL–AM 65 mm) -> your holes -> true size; the page reloads with the new size
+// v4.3 knee size: true (average woman, AL–AM 45 mm) <-> average man (×1.12); the page reloads with the new size
 $('btnSize').onclick = () => { S.settings.box.kneeSize = nextSize(); S.save(); location.reload(); };
 $('btnExport').onclick = () => S.exportJSON();
 $('btnImport').onclick = () => $('fileImport').click();
@@ -310,21 +310,12 @@ function swapHandsNow() {
   return how;
 }
 
-/** Your AL–AM hole spacing (mm) from the saved box, or null. */
-function boxAlAmMM() {
-  const c = S.settings.box.cal;
-  return c.has ? Math.hypot(c.al[0] - c.am[0], c.al[1] - c.am[1], c.al[2] - c.am[2]) * 1000 : null;
-}
 /** The size after the one in the settings (Knee page / web page button). */
 const nextSize = () => SIZES[(SIZES.indexOf(S.settings.box.kneeSize) + 1) % SIZES.length];
-/** Does the knee need another size than the one loaded (size setting changed, or 'box' and the holes were re-cut)? */
-function sizeChanged() {
-  if (S.settings.box.kneeSize !== KS.mode) return true;
-  const b = boxAlAmMM();
-  return KS.mode === 'box' && b !== null && Math.abs(Math.min(90, Math.max(30, b)) - KS.alAmMM) > 1;
-}
+/** Does the knee need another size than the one loaded (size setting changed on the Knee page)? */
+const sizeChanged = () => S.settings.box.kneeSize !== KS.mode;
 
-knee.load(status, { size: S.settings.box.kneeSize, boxMM: boxAlAmMM() }).then(man => {
+knee.load(status, { size: S.settings.box.kneeSize }).then(man => {
   S.settings.box.portals = { al: [...man.portalsMM.al], am: [...man.portalsMM.am] };   // the true knee's portals (not a setting)
   parts.build();                                 // the scope's wet copy of the knee
   parts.loadSoft().then(ok => { if (ok) { tri.prepare(); if (kneePose.cur) kneePose.solve(kneePose.cur, false); } })   // phase 3 soft tissue
@@ -403,6 +394,7 @@ renderer.setAnimationLoop(time => {
     knee.apply(box.kneeT(), S.settings.kneeLook); // knee in the box (null until the box is calibrated)
     if (knee.place) kneeToScan.copy(knee.group.matrix).invert();
     box.afterKnee(dt);                           // contact stop: the drawn rod slides back to the surface; then the overlay
+    rod.setSlide(box.cur.scope.back); probe.setSlide(box.cur.probe.back);   // v4.3: ...but is still drawn from the controller
     scope.redEdge = box.redEdge();               // red edge of the scope picture while pushing
     if (placeFrames > 0 && --placeFrames === 0) {
       placeInFront(menu.panel.mesh, 0.55, 0.28, 0.12);

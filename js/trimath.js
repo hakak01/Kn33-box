@@ -21,11 +21,11 @@ export const TRI = {
 // Drill targets: 5 spots on THIS knee (oks003) at 90° flexion, knee frame mm as built (Kn33-box, tools/parts/targets.mjs):
 // each is seen through a straight 30° scope from AL and reached by a straight probe from AM. follows = what moves the point.
 export const DRILL = [
-  { name: 'Lateral femoral condyle', short: 'Lat. condyle', p: [-19.8, 2.8, -3.2], follows: 'femur' },
+  { name: 'Lateral tibial plateau', short: 'Lat. plateau', p: [-9.1, 5.3, 2.5], follows: 'tibia' },   // v4.3: the lateral condyle is seen only from 5 mm
   { name: 'Medial femoral condyle', short: 'Med. condyle', p: [29.4, -2.1, 1.5], follows: 'femur' },
-  { name: 'Medial meniscus, anterior horn', short: 'MM ant. horn', p: [24.9, 2.7, 23.8], follows: 'meniscus_m' },
-  { name: 'Lateral wall of the notch', short: 'Notch wall', p: [-5.5, 13.9, -4.3], follows: 'femur' },
-  { name: 'Lateral meniscus body', short: 'LM body', p: [-23.2, 4.8, 20.5], follows: 'meniscus_l' },
+  { name: 'Medial meniscus, anterior horn', short: 'MM ant. horn', p: [11.2, 2.5, 22.6], follows: 'meniscus_m' },
+  { name: 'Lateral wall of the notch', short: 'Notch wall', p: [-3.3, 11.4, 6.8], follows: 'femur' },
+  { name: 'Lateral meniscus, anterior horn', short: 'LM ant. horn', p: [-13.3, -0.8, 18.9], follows: 'meniscus_l' },   // v4.3: its body is not seen from the new AL portal at 90°
 ];
 export const DRILL_SEE = { minMM: 3, maxMM: 40 };   // a target is "seen" in the picture at this distance from the lens
 

@@ -2,29 +2,29 @@
 // Scan frame, metres in code; the user sees mm, degrees and seconds.
 
 // Kn33-box: stops for THIS knee (oks003), knee frame mm as built, found by tools/parts/targets.mjs: each is seen through a
-// straight 30° scope from the AL portal in the knee position named in its hint (Extension, Valgus, 90°, Figure-of-4).
+// straight 30° scope from the AL portal (v4.3: 1 cm lateral to the tendon, as it is in that position) in the knee position named in its hint (Extension, Valgus, 90°, Figure-of-4).
 // follows = what moves the point: 'patella', 'femur', a meniscus ('meniscus_m', 'meniscus_l', its slide) or a band
 // ('acl', 'pcl', as js/knee.js moves it). Order = the usual diagnostic round: patellofemoral joint, medial, notch, lateral.
 export const STOPS = [
   { name: 'Patellofemoral joint', short: 'PF joint', hint: 'Extension: under the patella, look up at its lateral facet.',
-    pts: [{ p: [-12.1, 37.5, 49.5], follows: 'patella' }] },
+    pts: [{ p: [-12.8, 40.3, 50.1], follows: 'patella' }] },
   { name: 'Trochlea', short: 'Trochlea', hint: 'Extension: the groove at the front of the femur.',
-    pts: [{ p: [8.6, 15.5, 35.7], follows: 'femur' }] },
+    pts: [{ p: [14.5, 17.4, 38.4], follows: 'femur' }] },
   { name: 'Medial condyle and plateau', short: 'Medial comp.', hint: 'Valgus: medial compartment, condyle above, plateau below.',
     pts: [{ p: [18.7, -1.1, 9.6], follows: 'femur' }] },
   { name: 'Medial meniscus horns', short: 'MM horns', hint: 'Valgus: medial meniscus, anterior horn, then posterior horn.',
-    pts: [{ p: [27.9, 1.7, 24.1], follows: 'meniscus_m', label: 'anterior horn', tag: 'ant.' },
+    pts: [{ p: [16.3, 2.4, 23.9], follows: 'meniscus_m', label: 'anterior horn', tag: 'ant.' },
       { p: [11.2, 3.7, -8.1], follows: 'meniscus_m', label: 'posterior horn', tag: 'post.' }] },
   { name: 'Notch with ACL', short: 'Notch + ACL', hint: '90°: into the notch, the ACL runs from the tibia up to the lateral wall.',
     pts: [{ p: [0.7, 13.5, 8.2], follows: 'acl' }] },
   { name: 'PCL', short: 'PCL', hint: '90°: behind the ACL, on the medial wall of the notch.',
     pts: [{ p: [2, 5.3, -5], follows: 'pcl' }] },
   { name: 'Lateral condyle and plateau', short: 'Lateral comp.', hint: 'Figure-of-4: lateral compartment, condyle above, plateau below.',
-    pts: [{ p: [-25.3, 7, -11.1], follows: 'femur' }] },
+    pts: [{ p: [-17.9, 3.5, 16.8], follows: 'femur' }] },
   { name: 'Lateral meniscus body', short: 'LM body', hint: 'Figure-of-4: body of the lateral meniscus (its outer part).',
-    pts: [{ p: [-30.3, 7.8, 7.7], follows: 'meniscus_l' }] },
+    pts: [{ p: [-27.3, 3, 1.8], follows: 'meniscus_l' }] },
   { name: 'Lateral meniscus, back part', short: 'LM back', hint: 'Figure-of-4: further back along the lateral meniscus, toward the popliteus hiatus.',
-    pts: [{ p: [-27.1, 3.3, 0.3], follows: 'meniscus_l' }] },
+    pts: [{ p: [-22.5, 2.8, -2.7], follows: 'meniscus_l' }] },
 ];
 
 const HIT_MM = 0.5, REARM_MM = 1.5;

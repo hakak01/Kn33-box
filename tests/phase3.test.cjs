@@ -252,8 +252,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     for (let k = 0; k < 30; k++) { await sleep(200); if (await page.evaluate(i => __app.tri.drill.i > i || __app.tri.drill.state === 'done', i)) break; }
     const r = await page.evaluate(i => ({ i: __app.tri.drill.i, state: __app.tri.drill.state, step: __app.tri.drill.step, live: __app.tri.liveText().text, row: __app.tri.row(i).right,
       hole: __app.box.cur.probe.id, inScope: __app.scope.probeScan() !== null, push: __app.parts.soft.U.uPW.value, tip: __app.contact.live && __app.contact.live.tip }), i);
-    if (!probeChecked) {
-      ok(r.hole === 'am' && r.inScope && r.push === 1, `probe in the AM hole, drawn in the scope picture, pushes soft tissue (tip ${off.toFixed(1)} mm from where it was put)`);
+    if (!probeChecked && r.tip) {   // v4.3: at the first target where the probe is IN the joint (Probe to joint: before that it passes)
+      ok(r.hole === 'am' && r.inScope && r.push === 1, `probe in the AM hole, drawn in the scope picture, pushes soft tissue (tip ${off.toFixed(1)} mm from where it was put, target ${i + 1})`);
       ok(r.tip && r.tip.gapMM < 2, `probe tip on the knee: ${r.tip && r.tip.gapMM.toFixed(1)} mm from ${r.tip && r.tip.tissue}`);
       await shot('p3-drill-probe.png'); probeChecked = true;
     }
@@ -261,6 +261,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     console.log(`     target ${i + 1}: lens ${pl.dm.toFixed(0)} mm, probe tip ${off.toFixed(1)} mm off -> ${done ? 'TOUCHED ' + r.row : r.step + ' · ' + r.live}`);
     if (done) touched++; else await press('a');
   }
+  if (!probeChecked) ok(false, 'probe tip on the knee: the probe never got into the joint');
   const dr = await page.evaluate(() => ({ state: __app.tri.drill.state, saved: __app.settings.tri.results.length, touches: __app.contact.probeT.touches.tip }));
   ok(dr.state === 'done' && dr.saved >= 1 && touched >= 4, `drill done: ${touched} of 5 targets touched, saved; probe tip touches: cartilage ${dr.touches.cartilage}, meniscus ${dr.touches.meniscus}, bone ${dr.touches.bone}`);
 

@@ -1,7 +1,7 @@
 // Kn33-box phase 3 dev tool: tour stops (js/tourmath.js STOPS) and drill targets (js/trimath.js DRILL) for THIS knee.
 // For each stop: candidate surface points of the right part (as built, knee frame); each is moved to the knee position the
 // stop is meant for (js/posefit.js solvePose with the oks003 motion table; menisci slide, ACL / PCL straight blend as in
-// js/knee.js) and scored by how many scope placements through the AL portal see it (straight 30° scope: shaft from the
+// js/knee.js) and scored by how many scope placements through the AL portal (v4.3: of that position) see it (straight 30° scope: shaft from the
 // portal clear of bone + menisci by 2.5 mm, lens 5–20 mm from the point, the point 18–42° off the shaft axis so the 30°
 // lens can centre it, nothing in between, the lens in the joint cavity (models/knee/soft_cavity.bin read through
 // js/softfollow.js restPt), the point's surface facing the lens). Drill targets must also be reachable by a straight probe
@@ -11,7 +11,7 @@ import zlib from 'zlib';
 import { readKnee } from './kneeglb.mjs';
 import { parseSDF } from '../../js/sdf.js';
 import { buildPoseModel, solvePose, vertexNormals, pickNormals, poseParams, useShaft, shaftDir, useTable } from '../../js/posefit.js';
-import { apply4, lineWeights, blendLine } from '../../js/kneemath.js';
+import { apply4, lineWeights, blendLine, portalWeight, portalNow } from '../../js/kneemath.js';
 import { followTables, restPt, boneWeights } from '../../js/softfollow.js';
 import { invRigid } from '../../js/posemath.js';
 
@@ -32,6 +32,7 @@ const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], len = a => Math.h
 const unit = a => { const l = len(a) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const D2R = Math.PI / 180;
 
+const TP = P.patellar_tendon.pos, TW = lineWeights(TP, p => F.tibia.dist(...p) - F.patella.dist(...p));   // tendon follow weights
 /** One knee position: posed fields + how parts move. */
 function position(id) {
   const prm = poseParams(id, cfg, m.restFlex), r = solvePose(m, prm), Fm = r.F, Pm = r.P, fi = invRigid(Fm), pi = invRigid(Pm);
@@ -57,7 +58,10 @@ function position(id) {
   const rot = v => [Fm[0] * v[0] + Fm[4] * v[1] + Fm[8] * v[2], Fm[1] * v[0] + Fm[5] * v[1] + Fm[9] * v[2], Fm[2] * v[0] + Fm[6] * v[1] + Fm[10] * v[2]];
   const rotP = v => [Pm[0] * v[0] + Pm[4] * v[1] + Pm[8] * v[2], Pm[1] * v[0] + Pm[5] * v[1] + Pm[9] * v[2], Pm[2] * v[0] + Pm[6] * v[1] + Pm[10] * v[2]];
   const turnN = (key, nv) => (key.startsWith('femoral') || key === 'femur' ? rot(nv) : key.startsWith('patella') ? rotP(nv) : nv);
-  return { id, flex, block, inCavity, move, turnN };
+  // v4.3: the portals of THIS position (they follow the patellar tendon, as js/knee.js portalsNow)
+  const portal = {};
+  for (const k of ['al', 'am']) portal[k] = portalNow(K.man.portalsMM[k], portalWeight(K.man.portalsMM[k], TP, TW), Pm).map(x => x / MM);
+  return { id, flex, block, inCavity, move, turnN, portal };
 }
 
 /** Clear straight line a -> b (field f > r), skipping the last `skip` metres. */
@@ -66,10 +70,9 @@ function clear(f, a, b, r, skip = 0) {
   for (let s = 0; s <= L - skip; s += 0.0005) { const t = s / L; if (f(a[0] + d[0] * t, a[1] + d[1] * t, a[2] + d[2] * t) < r) return false; }
   return true;
 }
-const PORTAL = { al: K.man.portalsMM.al.map(x => x / MM), am: K.man.portalsMM.am.map(x => x / MM) };
 /** How many scope placements (portal, shaft direction, depth) see point t (normal nv). */
 function seen(pos, t, nv, portal = 'al') {
-  const O = PORTAL[portal], c = unit(sub(t, O));
+  const O = pos.portal[portal], c = unit(sub(t, O));
   const e1 = unit(Math.abs(c[1]) < 0.9 ? [c[2], 0, -c[0]] : [1, 0, 0]), e2 = [c[1] * e1[2] - c[2] * e1[1], c[2] * e1[0] - c[0] * e1[2], c[0] * e1[1] - c[1] * e1[0]];
   let hits = 0, best = null;
   for (let a = 0; a <= 40; a += 4) for (let b = 0; b < 360; b += a ? 30 : 360) {
@@ -86,7 +89,7 @@ function seen(pos, t, nv, portal = 'al') {
   }
   return { hits, best };
 }
-const reach = (pos, t, portal = 'am') => clear(pos.block, PORTAL[portal].map((x, i) => x + (t[i] - x) * 0.15), t, 0.0015, 0.0025);
+const reach = (pos, t, portal = 'am') => clear(pos.block, pos.portal[portal].map((x, i) => x + (t[i] - x) * 0.15), t, 0.0015, 0.0025);
 
 const normals = key => vertexNormals(P[key].pos, P[key].idx);
 const NRM = {};
@@ -117,7 +120,7 @@ const show = (name, pos, r, follows) => console.log(`${name.padEnd(26)} ${pos.id
 console.log('--- tour stops');
 const fc = P.femoral_cartilage.pos;
 const STOP = [
-  ['Patellofemoral joint', 'patellar_cartilage', p => true, 'patella', ['ext', 'flex90'], 400],
+  ['Patellofemoral joint', 'patellar_cartilage', p => p[0] < 0, 'patella', ['ext', 'flex90'], 400],   // its lateral facet
   ['Trochlea', 'femoral_cartilage', p => p[2] > 30 && p[1] > 15 && Math.abs(p[0] - 4) < 12, 'femur', ['flex90', 'ext']],
   ['Notch with ACL', 'acl', p => true, 'acl', ['flex90']],
   ['PCL', 'pcl', p => true, 'pcl', ['flex90']],
@@ -126,16 +129,16 @@ const STOP = [
   ['MM posterior horn', 'meniscus_m', p => p[2] < -8, 'meniscus_m', ['valgus', 'flex90']],
   ['Lateral condyle', 'femoral_cartilage', p => p[0] < -12 && p[1] < 8, 'femur', ['fig4', 'flex90']],
   ['Lateral meniscus body', 'meniscus_l', p => p[0] < -24 && Math.abs(p[2]) < 8, 'meniscus_l', ['fig4', 'flex90']],
-  ['LM posterior body', 'meniscus_l', p => p[0] < -22 && p[2] < 2, 'meniscus_l', ['fig4', 'flex90'], 400],
+  ['LM posterior body', 'meniscus_l', p => p[0] < -22 && p[2] < -2, 'meniscus_l', ['fig4', 'flex90'], 400],
 ];
 for (const [name, key, keep, follows, ids, max] of STOP) for (const id of ids) show(name, POS[id], pick(POS[id], key, keep, { max }), follows);
 
 console.log('--- drill targets (90°: scope from AL sees it, probe from AM reaches it)');
 const DR = [
-  ['Lateral femoral condyle', 'femoral_cartilage', p => p[0] < -14 && p[2] > -5, 'femur'],
+  ['Lateral tibial plateau', 'tibial_cartilage_l', p => true, 'tibia'],   // v4.3: the lateral condyle is seen only from 5 mm (new AL portal)
   ['Medial femoral condyle', 'femoral_cartilage', p => p[0] > 14 && p[2] > 0, 'femur'],
   ['MM anterior horn', 'meniscus_m', p => p[2] > 8, 'meniscus_m'],
   ['Lateral wall of the notch', 'femur', p => p[0] < -3 && p[0] > -14 && p[1] > 6 && p[1] < 28 && p[2] > -12 && p[2] < 14, 'femur'],
-  ['LM body', 'meniscus_l', p => p[0] < -22, 'meniscus_l'],
+  ['LM anterior horn', 'meniscus_l', p => true, 'meniscus_l'],   // v4.3: the LM body is not seen from the new AL portal at 90°
 ];
 for (const [name, key, keep, follows] of DR) show(name, POS.flex90, pick(POS.flex90, key, keep, { probe: true }), follows);

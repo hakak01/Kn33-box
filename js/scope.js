@@ -179,7 +179,7 @@ export class Scope {
     const sdf = this.kneeWrap && this.parts && settings.parts.useInScope ? this.parts.sdf : null;
     const was = this.clamped;
     this.clamped = false; this.outside = false;
-    this.head.position.set(0, 0, -this.rod.shaft.scale.z);   // on the real tip
+    this.head.position.set(0, 0, -this.rod.lenM);   // on the real tip
     this.lensScan = this.dirScan = this.tipScan = this.hardTipMM = null;
     if (!tracked || !sdf) { this.backS = 0; this.push.set(0, 0, 0); this.lensMM = this.tipMM = this.envMM = null; return; }
     const s = settings.scope, hard = this.hardDist, stop = this.stopDist;

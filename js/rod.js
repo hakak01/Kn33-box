@@ -11,6 +11,13 @@ const TIP_RADIUS_M = 0.0025;
 const FORWARD = new THREE.Vector3(0, 0, -1);
 const GREEN = 0x3fe07a, YELLOW = 0xffe14d;
 
+/** v4.3: a faint copy of mesh m drawn ON TOP (no depth test), so the parts of an instrument that are behind or inside the
+ *  knee still show (they seemed to vanish in the box). A child: it follows the mesh's place, length and visibility. */
+export function xray(m, color, opacity) {
+  const g = new THREE.Mesh(m.geometry, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthTest: false, depthWrite: false }));
+  g.renderOrder = 8; m.add(g); return g;
+}
+
 /** Slider definitions, shared by the web page and the headset panel. Values shown in mm or degrees. */
 export const ROD_PARAMS = [
   { key: 'len',   label: 'Length',          unit: 'mm', min: 50,   max: 500, get: r => r.lengthM * 1000,    set: (r, v) => { r.lengthM = v / 1000; } },
@@ -32,6 +39,8 @@ export class Rod {
     this.aim = new THREE.Group();   // the rod runs along its -Z, from its origin to the tip
     this.group.add(this.aim);
     this.visibleLenM = null;        // rod length outside the controller (landmarks.txt), for drawing only
+    this.lenM = 0.15;               // rod length (aim origin -> tip): the TRUE length (the shaft mesh may be drawn shorter)
+    this.slideM = 0;                // v4.3: drawn tip stopped this far short of the hand (box contact): draw the shaft shorter
     this.mode = 'manual';           // 'calibrated' | 'tip only' | 'manual'
     this.leverM = 0.165;            // tip distance from the grip point (m)
 
@@ -43,6 +52,7 @@ export class Rod {
     this.tip = new THREE.Mesh(new THREE.SphereGeometry(TIP_RADIUS_M, 20, 14), new THREE.MeshBasicMaterial({ color: YELLOW }));
     this.base = new THREE.Mesh(new THREE.SphereGeometry(0.004, 16, 12), new THREE.MeshBasicMaterial({ color: 0xff5fd2 }));
     this.aim.add(this.shaft, this.tip, this.base);
+    xray(this.shaft, 0x35e0ff, 0.3); xray(this.tip, 0xffffff, 0.5);   // v4.3: still seen where the knee hides it
     this.apply();
   }
 
@@ -65,10 +75,19 @@ export class Rod {
       this.aim.position.copy(tip).addScaledVector(dir, -len);
       this.mode = c.hasAxis ? 'calibrated' : 'tip only';
     }
-    this.shaft.scale.z = len;
+    this.lenM = len;
     this.tip.position.set(0, 0, -len);
+    this.setSlide(this.slideM);
     this.tip.material.color.setHex(this.mode === 'manual' ? YELLOW : GREEN);
     this.leverM = this.tipLocal().length();
+  }
+
+  /** v4.3: the box contact stop moved the whole rod back by m along its line (its tip rests on bone; the hand went further).
+   *  Draw it from the CONTROLLER to that tip, i.e. the shaft s m shorter at the handle end, so the rod stays on the
+   *  controller instead of sliding away from it. Drawing only: lenM, tipLocal and the tip mesh are unchanged. */
+  setSlide(m = 0) {
+    const s = this.slideM = Math.min(Math.max(0, m), this.lenM - 0.002);
+    this.shaft.position.z = -s; this.shaft.scale.z = this.lenM - s; this.base.position.z = -s;
   }
 
   /** Tracking lost (js/track.js): the frozen rod is drawn red. */
@@ -76,7 +95,7 @@ export class Rod {
 
   /** Rod tip in the grip frame (metres). */
   tipLocal(v = new THREE.Vector3()) {
-    return v.set(0, 0, -this.shaft.scale.z).applyQuaternion(this.aim.quaternion).add(this.aim.position);
+    return v.set(0, 0, -this.lenM).applyQuaternion(this.aim.quaternion).add(this.aim.position);
   }
 
   /** Rod tip position in the room (metres). */

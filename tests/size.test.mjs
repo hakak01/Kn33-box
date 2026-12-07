@@ -1,9 +1,12 @@
-// Node test, Kn33-box v4.2: knee SIZE (js/kneescale.js, one uniform scale of every knee file) and the portals in the pose
-// now (js/kneemath.js portalNow: they follow the patellar tendon, so at 90° the patella / tendon come up to the box wall).
+// Node test, Kn33-box v4.3: knee SIZE (js/kneescale.js: true size = average woman, 'man' = 1.12×, one uniform scale of
+// every knee file), the portal rule (tools/parts/portalrule.mjs: AL 1 cm lateral to the patellar tendon, AM 1 cm medial,
+// both just BEHIND the tendon) and the portals in the pose now (js/kneemath.js portalNow: they follow the tendon, so at 90°
+// the patella / tendon / tibia touch the box wall).
 // Reads knee.glb, so it needs `cd tools/parts && npm install` first. Run: node tests/size.test.mjs
 import { readFileSync } from 'fs';
 import { readKnee } from '../tools/parts/kneeglb.mjs';
-import { scaleFor, setKneeSize, scaleSDF, scaleMotion, scaleArray, KS, SAWBONE_ALAM_MM } from '../js/kneescale.js';
+import { tendonSection } from '../tools/parts/portalrule.mjs';
+import { scaleFor, setKneeSize, scaleSDF, scaleMotion, scaleArray, KS, MAN_SCALE, SIZES } from '../js/kneescale.js';
 import { buildPoseModel, solvePose, vertexNormals, pickNormals, poseParams, useShaft, shaftDir, useTable } from '../js/posefit.js';
 import { lineWeights, blendLine, apply4, portalWeight, portalNow } from '../js/kneemath.js';
 import { boxFrame, kneePlacement, tibPoint, dist } from '../js/boxmath.js';
@@ -13,14 +16,17 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 const f1 = x => x.toFixed(1);
 
 // ---- 1. the size setting
-const T = 35.1;
-ok(Math.abs(scaleFor('sawbone', T) * T - SAWBONE_ALAM_MM) < 1e-9 && SAWBONE_ALAM_MM === 65, `Sawbone size: AL–AM 65 mm (×${scaleFor('sawbone', T).toFixed(3)})`);
-ok(Math.abs(scaleFor('box', T, 67) * T - 67) < 1e-9 && Math.abs(scaleFor('box', T, 200) * T - 90) < 1e-9 && Math.abs(scaleFor('box', T, null) * T - 65) < 1e-9,
-  'Your holes: AL–AM = the hole spacing (67 mm), at most 90 mm; no box yet = Sawbone size');
-ok(scaleFor('true', T, 67) === 1 && setKneeSize('nonsense', T).mode === 'sawbone' && setKneeSize('true', T).s === 1, 'True size = ×1; an unknown setting = Sawbone');
+const T = 45.1;
+ok(SIZES.join() === 'true,man' && scaleFor('true') === 1 && scaleFor('man') === MAN_SCALE && MAN_SCALE === 1.12, 'sizes: true (×1) and average man (×1.12)');
+ok(setKneeSize('sawbone', T).mode === 'true' && KS.s === 1 && setKneeSize('box', T).s === 1 && setKneeSize('man', T).s === 1.12 && Math.abs(KS.alAmMM - 50.5) < 0.1,
+  `old 'sawbone' / 'box' settings = true size; average man AL–AM ${f1(KS.alAmMM)} mm`);
+setKneeSize('true', T);
 
-// ---- 2. the files, true size and Sawbone size (s = 65 / 35.1)
-const k1 = await readKnee(), k2 = await readKnee(), s = scaleFor('sawbone', k1.man.numbers.alAmMM);
+// ---- 2. the files, true size and average-man size (s = 1.12)
+const k1 = await readKnee(), k2 = await readKnee(), s = scaleFor('man');
+const cw = k1.man.numbers.condyleWidthMM, pw = k1.man.numbers.plateauWidthMM;
+ok(Math.abs(cw - 75.8) < 3.3 && Math.abs(pw - 68.6) < 4.8 && Math.abs(cw * s - 85.9) < 4.7 && Math.abs(pw * s - 79.2) < 4.6,
+  `true size = an average woman (condyles ${cw}, plateau ${pw} mm; women 75.8 / 68.6), ×1.12 = an average man (${f1(cw * s)} / ${f1(pw * s)}; men 85.9 / 79.2)`);
 for (const p of Object.values(k2.parts)) scaleArray(p.pos, s);
 scaleSDF(k2.sdf, s);
 const motion1 = JSON.parse(readFileSync(new URL('../models/knee/motion.json', import.meta.url)));
@@ -33,7 +39,13 @@ for (const key of ['femur', 'tibia', 'patella', 'menisci']) for (let i = 0; i < 
 ok(worst < 1e-6, `scaled distance fields: d(s·p) = s·d(p) (worst ${(worst * 1000).toFixed(4)} mm, 800 points)`);
 ok(Math.abs(motion2.rows[18].t[2] - s * motion1.rows[18].t[2]) < 1e-12 && motion2.rows[18].q.join() === motion1.rows[18].q.join(), 'motion table: translations × s, turns kept');
 
-// ---- 3. knee positions on the big knee: the same motion, s times larger
+// ---- 2b. the portal rule in the files (MRI pose): 10 mm beside the tendon, 2 mm behind its back
+const PM = k1.man.portalsMM, tt = k1.parts.patellar_tendon, sAL = tendonSection(tt.pos, tt.idx, PM.al[1]), sAM = tendonSection(tt.pos, tt.idx, PM.am[1]);
+ok(Math.abs(sAL.lat - PM.al[0] - 10) < 0.15 && Math.abs(PM.am[0] - sAM.med - 10) < 0.15, `AL ${f1(sAL.lat - PM.al[0])} mm lateral to the tendon, AM ${f1(PM.am[0] - sAM.med)} mm medial to it`);
+ok(Math.abs(sAL.backLat - PM.al[2] - 2) < 0.15 && Math.abs(sAM.backMed - PM.am[2] - 2) < 0.15 && sAL.front - PM.al[2] > 5,
+  `seen from the side both lie just BEHIND the tendon (AL ${f1(sAL.backLat - PM.al[2])} mm behind its back, ${f1(sAL.front - PM.al[2])} mm behind its front)`);
+
+// ---- 3. knee positions on the man-size knee: the same motion, s times larger
 function model(k, motion, scale) {
   const P = k.parts, F = k.sdf.fields, tib = { ...k.man.tibia }, n = k.man.numbers;
   const cat = (a, b) => { const o = new Float32Array(a.length + b.length); o.set(a); o.set(b, a.length); return o; };
@@ -47,7 +59,7 @@ function model(k, motion, scale) {
 }
 useTable(true);
 const m1 = model(k1, motion1, 1), m2 = model(k2, motion2, s);
-ok(!m1.error && !m2.error && m2.pat && Math.abs(m2.pat.Lt - s * m1.pat.Lt) < 0.0005, `pose model on the big knee: tendon ${f1(m2.pat.Lt * 1000)} mm = ${s.toFixed(2)} × ${f1(m1.pat.Lt * 1000)} mm`);
+ok(!m1.error && !m2.error && m2.pat && Math.abs(m2.pat.Lt - s * m1.pat.Lt) < 0.0005, `pose model on the man-size knee: tendon ${f1(m2.pat.Lt * 1000)} mm = ${s.toFixed(2)} × ${f1(m1.pat.Lt * 1000)} mm`);
 const R = {};
 for (const flex of [0, 45, 90]) {
   const a = solvePose(m1, poseParams('flex90', { flexDeg: flex }, m1.restFlex)), b = solvePose(m2, poseParams('flex90', { flexDeg: flex }, m2.restFlex));
@@ -59,41 +71,42 @@ for (const flex of [0, 45, 90]) {
   R[flex] = { a, b };
 }
 
-// ---- 4. portals in the pose now: 3 mm in front of the tendon at 90° (true size), and s times that on the big knee
+// ---- 4. portals in the pose now: still 10 mm beside and just behind the tendon as it moves (true size), s times that (man)
 function portals(k, r) {
-  const pt = k.parts.patellar_tendon.pos, F = k.sdf.fields, w = lineWeights(pt, p => F.tibia.dist(...p) - F.patella.dist(...p));
-  const pm = { al: k.man.portalsMM.al.map(x => x * (k === k2 ? s : 1)), am: k.man.portalsMM.am.map(x => x * (k === k2 ? s : 1)) };
+  const sc = k === k2 ? s : 1, pt = k.parts.patellar_tendon.pos, F = k.sdf.fields, w = lineWeights(pt, p => F.tibia.dist(...p) - F.patella.dist(...p));
+  const pm = { al: k.man.portalsMM.al.map(x => x * sc), am: k.man.portalsMM.am.map(x => x * sc) };
   const now = { al: portalNow(pm.al, portalWeight(pm.al, pt, w), r.P), am: portalNow(pm.am, portalWeight(pm.am, pt, w), r.P) };
-  const tend = blendLine(pt, w, r.P, new Float32Array(pt.length));
-  let front = -1;                                         // the tendon's front at the AL portal height (±1.5 mm)
-  for (let i = 0; i < tend.length; i += 3) if (Math.abs(tend[i + 1] * 1000 - pm.al[1]) < 1.5 * (k === k2 ? s : 1)) front = Math.max(front, tend[i + 2] * 1000);
-  let pat = -1;                                           // the patella's front
-  for (let i = 0; i < k.parts.patella.pos.length; i += 3) pat = Math.max(pat, apply4(r.P, [k.parts.patella.pos[i], k.parts.patella.pos[i + 1], k.parts.patella.pos[i + 2]])[2] * 1000);
-  return { pm, now, front, pat };
+  const tend = blendLine(pt, w, r.P, new Float32Array(pt.length)), sec = {};
+  for (const key of ['al', 'am']) {                       // the tendon now at the portal's height (±1.5 mm): edge, back
+    const S = [];
+    for (let i = 0; i < tend.length; i += 3) if (Math.abs(tend[i + 1] * 1000 - now[key][1]) < 1.5 * sc) S.push([tend[i] * 1000, tend[i + 2] * 1000]);
+    const lat = Math.min(...S.map(q => q[0])), med = Math.max(...S.map(q => q[0])), E = key === 'al' ? S.filter(q => q[0] < lat + 3) : S.filter(q => q[0] > med - 3);
+    sec[key] = { side: key === 'al' ? lat - now.al[0] : now.am[0] - med, behind: Math.min(...E.map(q => q[1])) - now[key][2] };
+  }
+  return { pm, now, sec, tend };
 }
-const q0 = portals(k1, R[0].a), q90 = portals(k1, R[90].a), Q90 = portals(k2, R[90].b);
-ok(Math.abs(q0.now.al[2] - q0.pm.al[2]) < 1.5 && Math.abs(q0.now.al[0] - q0.pm.al[0]) < 1.5, `0°: AL portal stays where the files put it (z ${f1(q0.now.al[2])} vs ${f1(q0.pm.al[2])} mm)`);
-ok(Math.abs(q90.now.al[2] - (q90.front + 3)) < 1.5 && q90.pm.al[2] - q90.now.al[2] > 10,
-  `90°: AL portal 3 mm in front of the tendon (z ${f1(q90.now.al[2])}, tendon front ${f1(q90.front)} mm), ${f1(q90.pm.al[2] - q90.now.al[2])} mm further back than the MRI point`);
-ok(q90.now.al[1] === q90.pm.al[1] && q90.now.am[1] === q90.pm.am[1], '90°: portals keep their height above the joint line');
-ok(q90.now.al[2] - q90.pat < 12, `90°: patella front ${f1(q90.now.al[2] - q90.pat)} mm behind the AL portal (was ${f1(q90.pm.al[2] - q90.pat)} mm with the MRI portal)`);
-const off = Math.max(...['al', 'am'].map(key => Math.hypot(...[0, 1, 2].map(i => Q90.now[key][i] - s * q90.now[key][i]))));
-ok(off < 0.6, `Sawbone size, 90°: portals = s × the true ones (within ${off.toFixed(2)} mm); AL–AM ${f1(dist(Q90.now.al, Q90.now.am))} mm`);
+const q = {}; for (const flex of [0, 45, 90]) q[flex] = portals(k1, R[flex].a);
+const Q90 = portals(k2, R[90].b);
+for (const flex of [0, 45, 90]) {
+  const c = q[flex].sec;
+  ok(['al', 'am'].every(key => Math.abs(c[key].side - 10) < 2 && c[key].behind > 0.5 && c[key].behind < 3.5),
+    `${flex}°: AL ${f1(c.al.side)} mm lateral, ${f1(c.al.behind)} mm behind the tendon · AM ${f1(c.am.side)} mm medial, ${f1(c.am.behind)} mm behind`);
+}
+ok(q[90].now.al[1] === q[90].pm.al[1] && q[90].now.am[1] === q[90].pm.am[1] && q[90].pm.al[2] - q[90].now.al[2] > 8, `90°: portals keep their height, AL ${f1(q[90].pm.al[2] - q[90].now.al[2])} mm further back than in the MRI`);
+const off = Math.max(...['al', 'am'].map(key => Math.hypot(...[0, 1, 2].map(i => Q90.now[key][i] - s * q[90].now[key][i]))));
+ok(off < 0.6, `man size, 90°: portals = s × the true ones (within ${off.toFixed(2)} mm); AL–AM ${f1(dist(Q90.now.al, Q90.now.am))} mm`);
 
-// ---- 5. in a box with AL–AM 65 mm (AM 5 mm lower, as the portals): both portals on their holes at 90°, the tendon at the wall (3 mm skin × s)
-const tib = k2.man.tibia, eye = [0, 1.3, 1];
-const fr = boxFrame([-0.0325, 1, 0], [0.0325, 0.9946, 0], [0, 1.08, -0.06], eye);   // AM ~3 mm × s lower than AL (SPEC)
-const pl = kneePlacement(fr, tib, Q90.now, 'front', { flexDeg: 90 });
-ok(pl.errMM.al < 1e-6 && pl.errMM.am < 3 && !pl.warn, `box AL–AM 65 mm (AM 5 mm lower), 90°: AL portal exactly on AL, AM ${f1(pl.errMM.am)} mm from AM (no warning)`);
+// ---- 5. in a box with AL–AM 45 mm (AM 3 mm lower, as the portals): both portals on their holes at 90°, and the patella,
+// tendon and tibia TOUCH the front wall (depth behind the wall plane, mm; − = a little through it, as under the skin)
+const tib = k1.man.tibia, eye = [0, 1.3, 1], fr = boxFrame([-0.0225, 1, 0], [0.0225, 0.997, 0], [0, 1.08, -0.06], eye);
+const P90 = q[90], pl = kneePlacement(fr, tib, P90.now, 'front', { flexDeg: 90 });
+ok(pl.errMM.al < 1e-6 && pl.errMM.am < 3 && !pl.warn, `box AL–AM 45 mm, 90°: AL portal exactly on AL, AM ${f1(pl.errMM.am)} mm from AM (no warning)`);
 const ap = v => [0, 1, 2].map(r => pl.R[3 * r] * v[0] + pl.R[3 * r + 1] * v[1] + pl.R[3 * r + 2] * v[2] + pl.t[r]);
-const n = fr.holes.al.n, wallDepth = p => (p[0] - fr.holes.al.p[0]) * n[0] + (p[1] - fr.holes.al.p[1]) * n[1] + (p[2] - fr.holes.al.p[2]) * n[2];
-let minT = Infinity;                                       // the tendon's nearest point to the wall (depth behind it, mm)
-const pt = k2.parts.patellar_tendon.pos, F2 = k2.sdf.fields, w2 = lineWeights(pt, p => F2.tibia.dist(...p) - F2.patella.dist(...p)), tend = blendLine(pt, w2, R[90].b.P, new Float32Array(pt.length));
-for (let i = 0; i < tend.length; i += 3) minT = Math.min(minT, wallDepth(ap([tend[i], tend[i + 1], tend[i + 2]])) * 1000);
-let minP = Infinity;
-for (let i = 0; i < k2.parts.patella.pos.length; i += 3) minP = Math.min(minP, wallDepth(ap(apply4(R[90].b.P, [k2.parts.patella.pos[i], k2.parts.patella.pos[i + 1], k2.parts.patella.pos[i + 2]]))) * 1000);
-ok(minT > -2 && minT < 4 * s, `90°: the tendon reaches the wall (${f1(minT)} mm behind it; skin 3 mm × ${s.toFixed(2)})`);
-ok(minP < 25, `90°: patella front ${f1(minP)} mm behind the wall (true-size MRI portals: ${f1((q90.pm.al[2] - q90.pat) * s)} mm)`);
+const nn = fr.holes.al.n, depth = p => ((p[0] - fr.holes.al.p[0]) * nn[0] + (p[1] - fr.holes.al.p[1]) * nn[1] + (p[2] - fr.holes.al.p[2]) * nn[2]) * 1000;
+const nearest = (a, M) => { let m = Infinity; for (let i = 0; i < a.length; i += 3) { const v = [a[i], a[i + 1], a[i + 2]]; m = Math.min(m, depth(ap(M ? apply4(M, v) : v))); } return m; };
+const dT = nearest(P90.tend), dP = nearest(k1.parts.patella.pos, R[90].a.P), dB = nearest(k1.parts.tibia.pos), dF = nearest(k1.parts.femur.pos, R[90].a.F);
+ok(dT > -8 && dT < 0 && dP > -4 && dP < 3 && dB > -2 && dB < 4 && dF > 5,
+  `90°: tendon ${f1(dT)}, patella ${f1(dP)}, tibia ${f1(dB)} mm from the wall (touching; − = through it), femur ${f1(dF)} mm behind it`);
 KS.s = 1;
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

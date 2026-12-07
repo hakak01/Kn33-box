@@ -238,9 +238,9 @@ export function sitePair(frame, site) {
   const ids = SITES[site], a = frame && ids && frame.holes[ids.al], b = frame && ids && frame.holes[ids.am];
   return a && b ? { al: a.p, am: b.p, n: a.n, ids } : null;
 }
-/** v4.0: LOW counts only near its place: straight below AL by the knee's AL–AM spacing (true size ~35 mm; v4.2: belowM =
+/** v4.0: LOW counts only near its place: straight below AL by the knee's AL–AM spacing (v4.3 true size 45 mm; belowM =
  *  the spacing at the knee size in use), within 25 mm. */
-export const LOW_BELOW_M = 0.035, LOW_TOL_M = 0.025;
+export const LOW_BELOW_M = 0.045, LOW_TOL_M = 0.025;
 export function lowOK(frame, belowM = LOW_BELOW_M) {
   const L = frame && frame.holes.low, A = frame && frame.holes.al;
   return !!(L && A && dist(L.p, sub(A.p, [0, belowM, 0])) <= LOW_TOL_M);
@@ -312,7 +312,7 @@ export function kneePlacement(frame, tib, portalsMM = PORTAL_DEFAULT_MM, site = 
     : turned ? `${Side} knee, figure-of-4 (medial side up): AL portal exactly on the AL hole. No LOW hole for the AM portal: see the Pos page.`
     : `${Side} knee: AL portal exactly on the ${hAL} hole, AM portal ${errMM.am.toFixed(1)} mm from the ${hAM} hole` +
       (far ? `. WARNING: your ${hAL} and ${hAM} holes are ${boxMM.toFixed(0)} mm apart, this knee's portals ${kneeMM.toFixed(0)} mm (never stretched). ` +
-        `Cut a new ${hAM} hole ${kneeMM.toFixed(0)} mm from ${hAL} for the probe, or Knee page: Knee size "Your holes".` : '.');
+        `Cut a new ${hAM} hole ${kneeMM.toFixed(0)} mm from ${hAL} for the probe.` : '.');
   return { R, t, errMM, handedOK, text, warn, portals: { al, am }, scan: { al: pal, am: pam }, site, ids: pr.ids, side: left ? 'left' : 'right', turned };
 }
 

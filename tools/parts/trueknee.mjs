@@ -17,6 +17,7 @@ import { readSTL } from './stl.mjs';
 import { edgeStats } from './close.mjs';
 import { makeDistance, buildField, packSDF, boxOf } from './sdfbuild.mjs';
 import { parseSDF } from '../../js/sdf.js';
+import { PORTAL, portalsFrom } from './portalrule.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const SRC = path.join(ROOT, 'tools/atlas/oks003'), OUT = path.join(ROOT, process.env.KNEE_OUT || 'models/knee');
@@ -35,7 +36,7 @@ const PARTS = {
 const FIELDS = { femur: ['femur', 'femoral_cartilage'], tibia: ['tibia', 'tibial_cartilage_m', 'tibial_cartilage_l'],
   patella: ['patella', 'patellar_cartilage'], menisci: ['meniscus_m', 'meniscus_l'] };
 const AXIS_MM = { tibia: 20, femur: 45 };   // shaft lengths used for the axes (tibia: below the tubercle; the scan is short)
-const PORTAL = { aboveMM: 10, amMedialMM: 10, skinMM: 3 };   // AL / AM rule (SPEC.md); skin over the tendon front
+// AL / AM portal rule: portalrule.mjs (v4.3: AL 1 cm lateral to the tendon, both just behind the tendon)
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mul = (a, s) => [a[0] * s, a[1] * s, a[2] * s], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
@@ -129,22 +130,8 @@ const fAx = shaftAxis(fm, 1, fy1 - 3 - AXIS_MM.femur, fy1 - 3);
 const flexDeg = Math.atan2(-fAx[2], fAx[1]) * 180 / Math.PI;                 // 0 = straight, + = flexed (femur shaft tilts back)
 const varusDeg = Math.atan2(-fAx[0], fAx[1]) * 180 / Math.PI;                // coronal tilt of the femoral shaft (+ = toward lateral)
 
-// ---------- 4. portal points (app frame, mm): patellar tendon cut at each height ----------
-function tendonAt(h) {                                                       // tendon section at height h: x range + front z
-  const m = M.patellar_tendon, P = [];
-  for (let t = 0; t < m.T.length; t += 3) {
-    const c = [0, 1, 2].map(k => vtx(m.V, m.T[t + k]).map(v => v * 1000));
-    for (let k = 0; k < 3; k++) {
-      const a = c[k], b = c[(k + 1) % 3];
-      if ((a[1] - h) * (b[1] - h) < 0) { const s = (h - a[1]) / (b[1] - a[1]); P.push(add(a, mul(sub(b, a), s))); }
-    }
-  }
-  if (!P.length) throw new Error(`patellar tendon does not reach ${h.toFixed(1)} mm`);
-  return { lat: Math.min(...P.map(p => p[0])), med: Math.max(...P.map(p => p[0])), front: Math.max(...P.map(p => p[2])) };
-}
-const hAL = jlL + PORTAL.aboveMM, hAM = jlM + PORTAL.aboveMM, tAL = tendonAt(hAL), tAM = tendonAt(hAM);
-const r1 = v => +v.toFixed(1);
-const portals = { al: [tAL.lat, hAL, tAL.front + PORTAL.skinMM].map(r1), am: [tAM.med + PORTAL.amMedialMM, hAM, tAM.front + PORTAL.skinMM].map(r1) };
+// ---------- 4. portal points (app frame, mm): patellar tendon cut at each height (portalrule.mjs) ----------
+const r1 = v => +v.toFixed(1), tm = M.patellar_tendon, portals = (({ al, am }) => ({ al, am }))(portalsFrom(tm.V, tm.T, jlM, jlL));
 const alAm = Math.hypot(...sub(portals.al, portals.am));
 
 // ---------- 5. GLB (Draco) ----------

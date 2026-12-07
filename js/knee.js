@@ -1,6 +1,6 @@
 // Kn33-box knee loader: the TRUE knee (Open Knee(s) oks003, true shape) from models/knee
-// v4.2: drawn at the size KS.s (js/kneescale.js, default Sawbone size: AL–AM 65 mm): every file is scaled while it loads.
-// v4.2: portalsNow() = the AL / AM portal points in the pose now: they follow the patellar tendon (3 mm in front of it at 90°).
+// v4.3: drawn at the size KS.s (js/kneescale.js, default TRUE size = average adult woman; 'man' 1.12×): files scaled as they load.
+// v4.2: portalsNow() = the AL / AM portal points in the pose now: they follow the patellar tendon (v4.3: just behind it).
 // (made by tools/parts/trueknee.mjs): manifest.json (frame, portal points, numbers), knee.glb (Draco, 12 parts, metres),
 // knee_sdf.bin (signed distance fields: femur, tibia, patella, menisci). The files hold a RIGHT knee; a LEFT knee is drawn
 // through a mirror (js/boxmath.js kneePlacement side 'left', det −1). Knee frame: origin = joint centre, +x medial, +y up the tibia, +z front.
@@ -49,11 +49,11 @@ export class Knee {
     this.bandInfo = {};                      // band key -> { L0MM, LMM, sagMM } (last pose, for the panel / tests)
   }
 
-  /** Load manifest + meshes (then the SDF in the background). Returns the manifest. opt = { size ('sawbone' | 'box' |
-   *  'true'), boxMM (your AL–AM hole spacing or null) } sets the knee size (js/kneescale.js); without it KS stays as it is. */
+  /** Load manifest + meshes (then the SDF in the background). Returns the manifest. opt = { size ('true' | 'man') }
+   *  sets the knee size (js/kneescale.js); without it KS stays as it is. */
   async load(onStatus = () => {}, opt = null) {
     this.man = await (await fetch(DIR + 'manifest.json', { cache: 'no-store' })).json();
-    if (opt && opt.size) setKneeSize(opt.size, this.man.numbers.alAmMM, opt.boxMM);
+    if (opt && opt.size) setKneeSize(opt.size, this.man.numbers.alAmMM);
     const s = KS.s, man = this.man;                         // v4.2 knee size: scale everything as it loads
     man.scale = s; man.trueAlAmMM = man.numbers.alAmMM;
     man.portalsMM = { al: man.portalsMM.al.map(x => x * s), am: man.portalsMM.am.map(x => x * s) };
@@ -79,9 +79,9 @@ export class Knee {
   tibia() { return this.man ? this.man.tibia : null; }
   /** Portal points (mm, knee frame) from the knee files (MRI pose, scaled to the knee size). */
   portalsMM() { return this.man ? this.man.portalsMM : null; }
-  /** v4.2: portal points (mm, knee frame) in the pose NOW. A portal is a skin point just in front of the patellar tendon,
-   *  so it moves front-back and sideways with the tendon (the tendon's own follow weight there, as js/knee.js band() moves
-   *  it with the patella) and keeps its height above the joint line. At 90° it is ~15 mm (true size) further back than in
+  /** v4.2: portal points (mm, knee frame) in the pose NOW. v4.3: a portal lies just behind the patellar tendon, 1 cm to
+   *  its side, so it moves front-back and sideways with the tendon (the tendon's own follow weight there, as js/knee.js
+   *  band() moves it with the patella) and keeps its height above the joint line. At 90° it is ~14 mm further back than in
    *  the MRI, so the patella and tendon come up to the box wall. MRI pose / no tendon follow yet: the files' points. */
   portalsNow() {
     const p = this.portalsMM(), f = this.follow.patellar_tendon;

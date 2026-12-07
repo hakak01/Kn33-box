@@ -1,5 +1,5 @@
 // Browser test (IWER Quest emulator), Kn33-box v4.0 fixes from the first headset test, in a box like the user's:
-// AL–AM 67 mm (wider than this knee's 35 mm portals), no TOP-AM hole, a LOW hole far from its place (176 mm from AL).
+// AL–AM 67 mm (wider than this knee's 45 mm portals, v4.3), no TOP-AM hole, a LOW hole far from its place (176 mm from AL).
 // 1. AL portal exactly on the AL hole (AM misses by the spacing difference, with a warning that says how far apart to cut).
 // 2. Figure-of-4: MEDIAL side up (not the LOW hole's way), right and left knee.
 // 3. Extension: flat on its back, patella up, foot toward the user (leg holder: femur level into the box); 45° half way.
@@ -109,8 +109,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
 
   // 1. AL portal exactly on the AL hole
   const f90 = await posAt('flex90', 90);
-  ok(f90.site === 'front' && f90.err.al < 0.1 && Math.abs(f90.err.am - 32) < 3, `90°: AL portal ${f90.err.al.toFixed(1)} mm from the AL hole, AM ${f90.err.am.toFixed(1)} mm (67 − 35 mm)`);
-  ok(f90.warn && /holes are 67 mm apart, this knee's portals 35 mm/.test(f90.text) && /Cut a new AM hole 35 mm from AL/.test(f90.text), `warning: "${f90.text}"`);
+  ok(f90.site === 'front' && f90.err.al < 0.1 && Math.abs(f90.err.am - 22) < 3, `90°: AL portal ${f90.err.al.toFixed(1)} mm from the AL hole, AM ${f90.err.am.toFixed(1)} mm (67 − 45 mm)`);
+  ok(f90.warn && /holes are 67 mm apart, this knee's portals 45 mm/.test(f90.text) && /Cut a new AM hole 45 mm from AL/.test(f90.text), `warning: "${f90.text}"`);
   ok(f90.prox[1] > 0.99 && f90.patella[2] > 0.99 && f90.femur[2] < -0.95, `90°: tibia hangs, patella toward you, femur into the box (${v3(f90.femur)})`);
   await page.evaluate(() => __app.menu.setTab('box')); await shot('v4-box-90.png'); await boxShot('v4-view-90.png');
 
@@ -129,12 +129,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const f4 = await posAt('fig4');
   ok(f4.site === 'front' && f4.medial[1] > 0.99 && f4.patella[2] > 0.99 && f4.err.al < 0.1, `figure-of-4: MEDIAL side UP (${v3(f4.medial)}), front toward you, scope hole AL exact`);
   ok(f4.femur[2] < -0.95, `figure-of-4: femur still into the box (${v3(f4.femur)})`);
-  ok(/medial side up/.test(f4.place) && /cut a LOW hole 3[45] mm straight below AL/.test(f4.place) && /Your LOW hole is 176 mm from AL: add it again/.test(f4.place), `Pos page: "${f4.place}"`);
+  ok(/medial side up/.test(f4.place) && /cut a LOW hole 4[45] mm straight below AL/.test(f4.place) && /Your LOW hole is 176 mm from AL: add it again/.test(f4.place), `Pos page: "${f4.place}"`);
   await shot('v4-fig4.png'); await boxShot('v4-view-fig4.png');
   // with a LOW hole where it belongs: scope in LOW, probe in AL, still medial up
-  await page.evaluate(() => __app.box.setHole('low')); await touch([AL[0], AL[1] - 0.035, AL[2]]);
+  await page.evaluate(() => __app.box.setHole('low')); await touch([AL[0], AL[1] - 0.045, AL[2]]);
   const f4b = await posAt('fig4');
-  ok(f4b.site === 'low' && f4b.medial[1] > 0.99 && f4b.err.al < 0.1 && f4b.err.am < 5, `figure-of-4 on LOW (35 mm below AL): medial up, AM portal ${f4b.err.am.toFixed(1)} mm from the AL hole`);
+  ok(f4b.site === 'low' && f4b.medial[1] > 0.99 && f4b.err.al < 0.1 && f4b.err.am < 5, `figure-of-4 on LOW (45 mm below AL): medial up, AM portal ${f4b.err.am.toFixed(1)} mm from the AL hole`);
   // left knee in a left box (AL on the right): figure-of-4 medial up, extension patella up
   await page.evaluate(() => { __app.settings.box.side = 'left'; __app.settings.box.method = 'touch'; __app.S.changed(); __app.box.startCalibrate(); });
   for (const p of [AM, AL, TOP]) await touch(p);   // mirrored box: AL on the right

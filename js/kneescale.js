@@ -1,37 +1,35 @@
-// Kn33-box v4.2: knee SIZE (plain JS, no three.js: Node tests import it).
-// The knee keeps the TRUE SHAPE of oks003. It may be drawn bigger, the same in every direction (a uniform scale), like the
-// Kn33-arthos Sawbones knee (AL–AM about 65 mm), so the box holes are cut as there and the instruments have room.
+// Kn33-box v4.3: knee SIZE (plain JS, no three.js: Node tests import it).
+// The knee keeps the TRUE SHAPE of oks003 and, by default, its TRUE SIZE: a real adult knee. oks003 (woman, 25 y) has a
+// transepicondylar width of 77.1 mm and a tibial plateau 70.7 mm wide, the average adult WOMAN (Mahfouz et al., Clin Orthop
+// Relat Res 2012;470:172–185, 1000 normal knees: women 75.8 / 68.6 mm, men 85.9 / 79.2 mm). 'man' draws it 1.12× bigger in
+// every direction (a uniform scale) = the average adult MAN. (v4.2 'sawbone' ×1.85 and 'box' were far too big: removed.)
 // One number, KS.s, is set before the knee loads (js/main.js); every knee file is scaled by it while it loads (meshes,
 // distance fields, motion table, soft tissue + cavity, portal points; tour / drill targets where they are read), so the rest
-// of the code simply sees a bigger knee, in metres. The instruments (scope, probe) stay real size.
+// of the code simply sees the knee, in metres. The instruments (scope, probe) stay real size.
 // Changing the size needs a page reload (Knee page / web page button).
 
-export const SIZES = ['sawbone', 'box', 'true'];       // the setting settings.box.kneeSize
-export const SAWBONE_ALAM_MM = 65;                       // Kn33-arthos Sawbones knee: AL–AM ~65 mm
-export const BOX_MIN_MM = 30, BOX_MAX_MM = 90;           // 'box' size: the AL–AM hole spacing, kept in this range
-export const KS = { s: 1, mode: 'true', alAmMM: 35.1 };  // size in use (set once, before the knee loads)
+export const SIZES = ['true', 'man'];                   // the setting settings.box.kneeSize
+export const MAN_SCALE = 1.12;                           // average man / oks003: 85.9 / 77.1 = 1.11 (femur), 79.2 / 70.7 = 1.12 (tibia)
+export const KS = { s: 1, mode: 'true', alAmMM: 45.1 };  // size in use (set once, before the knee loads)
 
-/** Scale for a size setting. trueMM = this knee's own AL–AM (mm); boxMM = your AL–AM hole spacing (mm) or null.
- *  sawbone: AL–AM 65 mm; box: AL–AM = your holes (30–90 mm; no box yet: sawbone); true: 1. */
-export function scaleFor(mode, trueMM, boxMM = null) {
-  if (!(trueMM > 0) || mode === 'true') return 1;
-  if (mode === 'box' && boxMM > 0) return Math.min(BOX_MAX_MM, Math.max(BOX_MIN_MM, boxMM)) / trueMM;
-  return SAWBONE_ALAM_MM / trueMM;
-}
+/** Scale for a size setting: 'man' = 1.12, anything else ('true', old 'sawbone' / 'box') = 1. */
+export function scaleFor(mode) { return mode === 'man' ? MAN_SCALE : 1; }
 
-/** Set the size in use. Returns KS. */
-export function setKneeSize(mode, trueMM, boxMM = null) {
-  KS.mode = SIZES.includes(mode) ? mode : 'sawbone';
-  KS.s = scaleFor(KS.mode, trueMM, boxMM);
+/** Set the size in use (unknown / old settings = true size). trueMM = this knee's own AL–AM (mm). Returns KS. */
+export function setKneeSize(mode, trueMM) {
+  KS.mode = SIZES.includes(mode) ? mode : 'true';
+  KS.s = scaleFor(KS.mode);
   KS.alAmMM = trueMM * KS.s;
   return KS;
 }
 
-/** Words for the Knee page / web page, e.g. "Sawbone size: AL–AM 65 mm (×1.85)". */
+/** Words for the Knee page / web page, e.g. "True size (average woman): AL–AM 45 mm (×1.00)". */
 export function sizeText(mode = KS.mode, s = KS.s, trueMM = KS.alAmMM / KS.s) {
-  const name = { sawbone: 'Sawbone size', box: 'Your holes', true: 'True size' }[mode] || 'Size';
+  const name = { true: 'True size (average woman)', man: 'Average man' }[mode] || 'Size';
   return `${name}: AL–AM ${(trueMM * s).toFixed(0)} mm (×${s.toFixed(2)})`;
 }
+/** Short word for buttons. */
+export const sizeWord = (mode = KS.mode) => ({ true: 'true (woman)', man: 'average man' }[mode] || mode);
 
 /** Scale every field of a parsed SDF (js/sdf.js parseSDF result) by s, in place: grid origin and cells grow, distances grow. */
 export function scaleSDF(sdf, s) {

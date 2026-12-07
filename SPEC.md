@@ -2,16 +2,15 @@
 
 ## Goal
 A cardboard box with real holes (portals) is the practice box. Inside it sits a virtual knee with TRUE anatomy: Open Knee(s)
-oks003 (left knee, female, 25 y, young and healthy), TRUE shape: no fit, no warp, no reshaping. v4.2: drawn at one uniform
-size (js/kneescale.js): Sawbone (default, AL–AM 65 mm like the Kn33-arthos Sawbones knee, ×1.85), Your holes (AL–AM =
-your hole spacing, 30–90 mm) or True (×1). It is mirrored to a right knee; a right/left setting draws either.
+oks003 (left knee, female, 25 y, young and healthy), TRUE shape: no fit, no warp, no reshaping. v4.3: TRUE size
+(js/kneescale.js): 'true' (default, ×1 = average adult woman, Mahfouz 2012 CORR 470:172) or 'man' (×1.12 = average man). It is mirrored to a right knee; a right/left setting draws either.
 
 ## Fixed setup (all phases)
 - Meta Quest 3, Quest Browser, WebXR immersive-ar (passthrough), GitHub Pages. Scope rod on the RIGHT controller, probe on
   the LEFT (v4.0: Probe page "Probe hand" swaps them; each controller keeps its own rod calibration).
 - Box (as in Kn33-arthos): front wall with AL (high, near the top edge) and AM holes; TOP hole on the top surface near the
   front edge; optional LOW (front wall, straight below AL) and TOP-AM (top, beside TOP). Holes covered with slit rubber.
-- Cut AL and AM **65 mm apart** (Sawbone size; True size: 35 mm); AM may sit ~5 mm lower than AL. For a RIGHT knee, AL is on the
+- Cut AL and AM **45 mm apart** (true size; average man: 50 mm); AM may sit ~3 mm lower than AL. For a RIGHT knee, AL is on the
   LEFT as seen from the front; for a LEFT knee AL is on the RIGHT.
 
 ## Knee (tools/parts/trueknee.mjs) — BUILT session 1
@@ -23,11 +22,12 @@ your hole spacing, 30–90 mm) or True (×1). It is mirrored to a right knee; a 
   axis (least-squares line through 1 mm slices of the 20 mm of shaft below the tubercle); +x = medial (lateral -> medial
   plateau centre, square to y); +z = front. MRI pose = rest pose.
 - Portals (patellar tendon cut at the height; joint line = mean height of that side's tibial cartilage top):
-  AL = 10 mm above the lateral joint line at the lateral edge of the tendon; AM = 10 mm above the medial joint line, 10 mm
-  medial to the tendon's medial edge; both 3 mm in front of the tendon front (skin). Fixed to the tibia frame, so they
+  v4.3 (tools/parts/portalrule.mjs, `node portals.mjs`): AL = 10 mm above the lateral joint line, 10 mm lateral to the
+  tendon's lateral edge; AM = 10 mm above the medial joint line, 10 mm medial to its medial edge; both 2 mm behind the
+  tendon's back surface (as at surgery: just behind the tendon). AL -17.8/11.5/50, AM 27.1/8.6/47.5 mm. Fixed to the tibia frame, so they
   stay when the femur moves (positions, phase 2).
 - Numbers: condyle width 77.1 mm, plateau width 70.7 mm, depth 52.7 mm (top 10 mm of the tibia), MRI flexion 0.7°,
-  AL–AM 35.1 mm. SDF fields (KSDF, js/sdf.js): femur (+ cartilage), tibia (+ both cartilages), patella (+ cartilage),
+  AL–AM 45.1 mm. SDF fields (KSDF, js/sdf.js): femur (+ cartilage), tibia (+ both cartilages), patella (+ cartilage),
   menisci; mean error 0.018 mm.
 
 ## PLAN — one phase per session
@@ -104,7 +104,7 @@ v4.0 BUILT (first headset test, user's box: AL–AM 67 mm, LOW 176 mm from AL, n
   0° = flat on its back, patella up, foot toward the user (supine). Flexion slider, extension and valgus all use it.
   TOP + TOP-AM still take extension / valgus when TOP-AM is cut (instruments from above).
 - Figure-of-4: the knee turned 90° about the femur (horizontal, into the box), MEDIAL side up, lateral down, foot to the
-  user's right (right knee) / left (left knee). Pivot = LOW hole when it is within 25 mm of 35 mm straight below AL
+  user's right (right knee) / left (left knee). Pivot = LOW hole when it is within 25 mm of (knee AL–AM) straight below AL
   (lowOK; then the AM portal falls on the AL hole), else the AL hole (Pos page: cut LOW).
 - Left knee: the side goes into kneePlacement (R det −1); kneemath mirrorPlace removed. blendPlacement blends mirrored R.
 - Hand swap: js/hands.js (Kn33-arthos, unchanged), xr.setSwap, panel words (side words in small letters stay).
@@ -127,8 +127,16 @@ v4.2 BUILT (third headset photos: knee far behind the holes; wish: Sawbone size,
 - Probe to joint (settings.box.contact.passFront, default ON; Scope page button): the probe passes everything until its tip
   is in the joint fluid (soft cavity < −0.5 mm, not in bone or meniscus) with the hook clear; then the normal stop. Out
   again when the tip is outside the joint (cavity > 2 mm) or the probe leaves its hole. Contact: no buzz while passing.
-- Tests: size.test.mjs (Node), v42.test.cjs (browser, Sawbone size). Older browser tests use KNEE_SIZE (default 'true').
-Next: headset test of v4.2 (PROGRESS.md list); probe calibration, drill, tour on the headset.
+- Tests: size.test.mjs (Node), v42.test.cjs (browser; v4.3: v43). Older browser tests use KNEE_SIZE (default 'true').
+v4.3 BUILT (fourth headset photos: knee too big, AL too near the tendon, portals in front of the tendon, rods jump off the
+controllers, knee not at the wall):
+- Size 'true' (default) / 'man' (×1.12); 'sawbone' and 'box' removed (old settings -> 'true', settings fixOld).
+- Portal rule above (portalrule.mjs; trueknee.mjs uses it). 90°: tendon ~6 mm into the wall, patella ~2 mm, tibia ~1 mm.
+- Rods stay on the controllers: boxmode _stop keeps cur.back; rod / probe setSlide(back) draw the shaft from the
+  controller to the stopped tip (rod.lenM, probe.baseL = true geometry); xray() faint copies without depth test.
+- targets.mjs uses the posed portals; tour STOPS + DRILL re-made (drill 1 = lateral tibial plateau, 5 = LM anterior horn).
+- Tests: size.test.mjs (rewritten), v43.test.cjs (was v42: true size, wall touch, rods on controllers, size button).
+Next: headset test of v4.3 (PROGRESS.md list); probe calibration, drill, tour on the headset.
 ### Later — meniscal tears, ACL cases
 
 ## Box mode reference (from Kn33-arthos SPEC "Box mode", unchanged)

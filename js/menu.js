@@ -10,7 +10,7 @@ import { probeSummary } from './probe.js';
 import { DRILL, REACH_STEPS } from './tri.js';
 import { STOPS } from './tour.js';
 import { handWords } from './hands.js';
-import { KS, SIZES } from './kneescale.js';
+import { KS, SIZES, sizeWord } from './kneescale.js';
 
 const W = 600, H = 1020, PX_PER_M = 1800;  // 0.33 m × 0.57 m in the room
 const T = (x, y, w, h, label, o = {}) => ({ type: 'label', x, y, w, h, label, ...o });
@@ -72,9 +72,9 @@ export function createMenu(a) {
     T(20, 128, 560, 60, 'Female, 25 y, healthy. True shape (MRI), drawn at the size below. Position: see the Position page.', { size: 21, wrap: true }),
     B(20, 196, 275, 60, () => `Side: ${S.settings.box.side === 'left' ? 'Left' : 'Right'} knee`, () => a.setSide(S.settings.box.side === 'left' ? 'right' : 'left'), { size: 24 }),
     B(305, 196, 275, 60, () => `Look: ${{ solid: 'SOLID', see: 'SEE-THROUGH', off: 'HIDDEN' }[S.settings.kneeLook] || 'SOLID'}`, () => a.cycleLook(), { size: 24 }),
-    // v4.2 knee size (js/kneescale.js): Sawbone (AL–AM 65 mm) -> your holes -> true; loaded at the next page load (Exit MR)
+    // v4.3 knee size (js/kneescale.js): true (average woman) <-> average man (×1.12); loaded at the next page load (Exit MR)
     B(20, 264, 560, 56, () => {
-      const m = S.settings.box.kneeSize, w = { sawbone: 'Sawbone', box: 'Your holes', true: 'True' }[m] || m;
+      const m = S.settings.box.kneeSize, w = sizeWord(m);
       return m === KS.mode ? `Knee size: ${w} · AL–AM ${KS.alAmMM.toFixed(0)} mm (×${KS.s.toFixed(2)})` : `Knee size: ${w} (Exit MR to load it)`;
     }, () => { const b = S.settings.box; b.kneeSize = SIZES[(SIZES.indexOf(b.kneeSize) + 1) % SIZES.length]; S.changed(); }, { size: 22 }),
     T(20, 328, 560, 176, () => {

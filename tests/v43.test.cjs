@@ -1,10 +1,12 @@
-// Browser test (IWER Quest emulator), Kn33-box v4.2 at the DEFAULT knee size (Sawbone: AL–AM 65 mm, js/kneescale.js):
-// 1. Knee size: everything loads ×1.85 (meshes, distance fields, soft tissue, portals); the web page says so.
-// 2. Box with AL–AM 65 mm (AM 5 mm lower): at 90° both portals sit on their holes, the patellar tendon reaches the wall and
-//    the patella is just behind it (portals follow the tendon, js/knee.js portalsNow); in extension too.
+// Browser test (IWER Quest emulator), Kn33-box v4.3 at the DEFAULT knee size (true = average woman, AL–AM 45 mm):
+// 1. Knee size: true size (×1), the web page says so.
+// 2. Box with AL–AM 45 mm (AM 3 mm lower): at 90° both portals sit on their holes and the patella, tendon and tibia touch the
+//    front wall (portals just behind the tendon, js/knee.js portalsNow); in extension too.
+// 2b. Rods stay on the controllers: the scope stopped on bone is drawn from the controller to its stopped tip (js/rod.js
+//    setSlide), not slid away from the hand; faint x-ray copies show it behind the knee.
 // 3. "Probe to joint" (box.contact.passFront): the state machine, and the probe through AM reaching each drill target in
 //    the joint (ON); with it OFF, how many are stopped early.
-// 4. Knee size button (web page): reloads with "your holes" (AL–AM = the box holes) and "true" (×1).
+// 4. Knee size button (web page): reloads with "average man" (×1.12), then true again; an old 'sawbone' setting = true.
 // Run: python3 -m http.server 8123 &  node tests/v42.test.cjs <dir with pkgs/...> http://localhost:8123/index.html [shots dir]
 const { chromium } = require('playwright');
 const fs = require('fs'), path = require('path');
@@ -34,7 +36,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   await page.goto(PAGE); await ready();
   const shot = async n => { if (SHOTS) await page.screenshot({ path: path.join(SHOTS, n) }); };
 
-  // ---- 1. knee size (default = Sawbone)
+  // ---- 1. knee size (default = true size)
   const k = await page.evaluate(() => {
     const T = __app.THREE, b = new T.Box3().setFromObject(__app.knee.parts.femur), m = __app.knee.man, F = __app.knee.sdf.fields, s = m.scale;
     const sb = new T.Box3(); for (const x of Object.values(__app.parts.soft.meshes)) { x.geometry.computeBoundingBox(); sb.union(x.geometry.boundingBox); }
@@ -43,10 +45,10 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
       txt: document.getElementById('numbers').textContent, btn: document.getElementById('btnSize').textContent };
   });
   const amm = Math.hypot(...k.al.map((x, i) => x - k.am[i]));
-  ok(k.mode === 'sawbone' && Math.abs(k.s - 65 / k.n.alAmMM) < 1e-9 && Math.abs(amm - 65) < 0.3, `default size Sawbone: ×${k.s.toFixed(3)}, portals AL–AM ${amm.toFixed(1)} mm`);
-  ok(k.w > 1.75 * 77 && k.w < 2.0 * 80, `femur drawn ${k.w.toFixed(0)} mm wide (true ~77 mm)`);
-  ok(k.inside < 0 && k.above > 0 && k.softW > 150, `distance fields and soft tissue scaled too (soft tissue ${k.softW.toFixed(0)} mm wide)`);
-  ok(/Sawbone size: AL–AM 65 mm/.test(k.txt) && /Knee size: Sawbone/.test(k.btn), `web page: "${k.txt.slice(0, 70)}…", button "${k.btn}"`);
+  ok(k.mode === 'true' && k.s === 1 && Math.abs(amm - 45.1) < 0.3, `default size true (×${k.s.toFixed(2)}), portals AL–AM ${amm.toFixed(1)} mm`);
+  ok(k.w > 70 && k.w < 85, `femur drawn ${k.w.toFixed(0)} mm wide (true ~77 mm: an average woman)`);
+  ok(k.inside < 0 && k.above > 0 && k.softW > 60 && k.softW < 140, `distance fields and soft tissue at true size (soft tissue ${k.softW.toFixed(0)} mm wide)`);
+  ok(/True size \(average woman\): AL–AM 45 mm/.test(k.txt) && /Knee size: true \(woman\)/.test(k.btn), `web page: "${k.txt.slice(0, 70)}…", button "${k.btn}"`);
 
   // ---- MR; rod + probe calibrated; controllers driven by target poses
   await page.click('#btnEnter');
@@ -88,8 +90,8 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await page.evaluate(t => { __app.menu.setTab('box'); __inst('right', 'scope', t, [0, -0.2, -1]); }, p); await sleep(900); await press('trigger'); await sleep(1500);
   };
 
-  // ---- 2. box like Kn33-arthos: AL–AM 65 mm, AM 5 mm lower; TOP on the lid (inside)
-  const AL = [-0.0325, 1.2, -0.5], AM = [0.0325, 1.195, -0.5], TOP = [-0.0325, 1.3, -0.56];
+  // ---- 2. box cut for this knee: AL–AM 45 mm, AM 3 mm lower; TOP on the lid (inside)
+  const AL = [-0.0225, 1.2, -0.5], AM = [0.0225, 1.197, -0.5], TOP = [-0.0225, 1.3, -0.56];
   for (let k = 0; k < 2; k++) {   // (the emulator sometimes misses a touch while it is busy: one more try)
     await page.evaluate(() => { __app.settings.box.method = 'touch'; __app.settings.box.side = 'right'; __app.box.startCalibrate(); });
     for (const p of [AL, AM, TOP]) await touch(p);
@@ -105,13 +107,13 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
       const behind = (key, mat) => { const a = K.parts[key].geometry.attributes.position.array, v = new T.Vector3(); let m = Infinity;
         for (let i = 0; i < a.length; i += 3) { v.set(a[i], a[i + 1], a[i + 2]); if (mat) v.applyMatrix4(mat); v.applyMatrix4(M);
           m = Math.min(m, (v.x - o[0]) * n[0] + (v.y - o[1]) * n[1] + (v.z - o[2]) * n[2]); } return m * 1000; };
-      return { err: p.errMM, warn: p.warn, text: p.text, tendon: behind('patellar_tendon'), patella: behind('patella', K.patMat), now: K.portalsNow() };
+      return { err: p.errMM, warn: p.warn, text: p.text, tendon: behind('patellar_tendon'), patella: behind('patella', K.patMat), tibia: behind('tibia'), now: K.portalsNow() };
     });
   };
   const f90 = await posAt('flex90', 90);
   ok(f90.err.al < 0.01 && f90.err.am < 3 && !f90.warn, `90°: AL portal on the AL hole, AM ${f90.err.am.toFixed(1)} mm from the AM hole, no warning ("${f90.text}")`);
-  ok(f90.tendon > -2 && f90.tendon < 8, `90°: the patellar tendon reaches the wall (${f90.tendon.toFixed(1)} mm behind the hole points)`);
-  ok(f90.patella > 0 && f90.patella < 20, `90°: patella front ${f90.patella.toFixed(1)} mm behind the wall (was ~40 mm with the fixed MRI portals)`);
+  ok(f90.tendon > -8 && f90.tendon < 0 && f90.patella > -4 && f90.patella < 3 && f90.tibia > -2 && f90.tibia < 4,
+    `90°: the knee touches the front wall: tendon ${f90.tendon.toFixed(1)}, patella ${f90.patella.toFixed(1)}, tibia ${f90.tibia.toFixed(1)} mm (− = just through it, like skin over the tendon)`);
   await page.evaluate(() => { __app.settings.box.overlay = true; __app.settings.kneeLook = 'solid'; __app.S.changed(); });
   const boxShot = async n => {
     if (!SHOTS) return;
@@ -121,11 +123,45 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await sleep(500); await shot(n);
     await page.evaluate(k => { __dev.position.set(...k.p); __dev.quaternion.set(...k.q); __app.menu.panel.mesh.visible = k.pv; __app.monitor.visible = k.mv; }, keep); await sleep(200);
   };
-  await boxShot('v42-box-90.png');
+  await boxShot('v43-box-90.png');
   const fe = await posAt('ext');
   ok(fe.err.al < 0.01 && fe.err.am < 10 && !fe.warn, `extension (flat, patella up): AL portal on its hole, AM ${fe.err.am.toFixed(1)} mm (no warning), patella front ${fe.patella.toFixed(1)} mm from the hole level`);
-  await boxShot('v42-box-ext.png');
+  await boxShot('v43-box-ext.png');
   await posAt('flex90', 90);
+
+  // ---- 2b. rods stay on the controllers: the scope through AL aimed at the femur, the hand 25 mm past the bone
+  const aim = await page.evaluate(() => {
+    const T = __app.THREE, sc = __app.scope, h = new T.Vector3(...__app.box.frame.holes.al.p), O = toKnee(h.toArray());
+    for (const q of [[-15, 20, -5], [-15, 25, -10], [-10, 15, 0], [0, 20, -5]]) {          // knee points (mm) in the femur at 90°
+      const t = new T.Vector3(...toRoom(q.map(x => x / 1000))), d = t.clone().sub(h).normalize();
+      for (let D = 0.01; D < 0.09; D += 0.0005) {
+        const p = h.clone().addScaledVector(d, D), k = toKnee(p.toArray());
+        if (sc.hardDist(...k) < 0) return { d: d.toArray(), hole: h.toArray(), hit: D };
+      }
+    }
+    return null;
+  });
+  ok(!!aim, aim ? `a line from AL meets bone at ${(aim.hit * 1000).toFixed(0)} mm` : 'no line from AL meets bone');
+  if (aim) {
+    await page.evaluate(a => __inst('right', 'scope', a.hole.map((x, i) => x + a.d[i] * (a.hit + 0.025)), a.d, 0), aim); await sleep(2500);
+    const st = await page.evaluate(() => {
+      const T = __app.THREE, R = __app.rod, g = __app.xr.right.grip, m = __app.rodMount;
+      R.aim.updateWorldMatrix(true, true); m.updateMatrixWorld(true);
+      const hand = R.aim.position.clone().applyQuaternion(g.quaternion).add(g.position);             // the real rod's handle end
+      const drawn = new T.Vector3(0, 0, 0).applyMatrix4(R.shaft.matrixWorld);                         // the drawn shaft's handle end
+      const tipHand = R.tipLocal(new T.Vector3()).applyQuaternion(g.quaternion).add(g.position), tip = R.tipWorld(new T.Vector3());
+      const xr = [R.shaft, R.tip].every(o => o.children[0] && o.children[0].material.depthTest === false);
+      return { back: __app.box.cur.scope.back, id: __app.box.cur.scope.id, gap: drawn.distanceTo(hand) * 1000, short: tip.distanceTo(tipHand) * 1000, xr,
+        mount: m.visible, line: __app.box.contactLine('scope') };
+    });
+    ok(st.id === 'al' && st.back > 0.015 && st.mount, `scope stopped on bone: drawn tip ${(st.back * 1000).toFixed(0)} mm short of the hand · ${st.line}`);
+    ok(st.gap < 3 && Math.abs(st.short - st.back * 1000) < 3, `...and still drawn FROM the controller (handle end ${st.gap.toFixed(1)} mm from the real one; tip ${st.short.toFixed(0)} mm short)`);
+    ok(st.xr, 'faint x-ray copies of the rod (drawn on top: seen behind the knee)');
+    await boxShot('v43-rod-stop.png');
+    await page.evaluate(() => { const T = __app.THREE, h = new T.Vector3(...__app.box.frame.holes.al.p), n = new T.Vector3(...__app.box.frame.holes.al.n);
+      __inst('right', 'scope', h.clone().addScaledVector(n, -0.03).toArray(), n.toArray(), 0); }); await sleep(1500);   // out again
+    ok(await page.evaluate(() => __app.box.cur.scope.back === 0 && __app.rod.slideM === 0), 'out of the hole: the rod is whole again');
+  }
 
   // ---- 3. Probe to joint: the state machine (fake surfaces), then the real probe through AM to the drill targets
   const sm = await page.evaluate(() => {
@@ -181,7 +217,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const on = await reach();
   on.forEach((r, i) => console.log(`     ON  target ${i + 1}: drawn tip ${r.mm.toFixed(1)} mm from the spot · ${r.line}`));
   ok(on.filter(r => r.id === 'am' && r.mm < 3).length >= 4, `Probe to joint ON: the probe reaches ${on.filter(r => r.mm < 3).length} of 5 drill targets from AM (tip within 3 mm)`);
-  await shot('v42-probe.png');
+  await shot('v43-probe.png');
   await page.evaluate(() => { __app.settings.box.contact.passFront = false; __app.S.changed(); });
   const off = await reach();
   off.forEach((r, i) => console.log(`     OFF target ${i + 1}: drawn tip ${r.mm.toFixed(1)} mm from the spot · ${r.line}`));
@@ -241,31 +277,32 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     };
     const a = await insert();
     ok(a.id === 'am' && a.inJ && a.D > line.D1 + 0.003, `ON: the probe passes it and is in the joint at ${(a.D * 1000).toFixed(0)} mm (hand ${(a.depth * 1000).toFixed(0)} mm) · ${a.line}`);
-    await shot('v42-probe-front.png');
+    await shot('v43-probe-front.png');
     await page.evaluate(() => { __app.settings.box.contact.passFront = false; __app.S.changed(); });
     const b = await insert();
     ok(b.id === 'am' && b.D < line.D1 + 0.002 && !b.inJ, `OFF: the probe stops at the front structure (${(b.D * 1000).toFixed(0)} mm, hand ${(b.depth * 1000).toFixed(0)} mm) · ${b.line}`);
     await page.evaluate(() => { __app.settings.box.contact.passFront = true; __app.S.changed(); });
   }
 
-  // scope view at 90° (Sawbone size) from AL, for the eye
+  // scope view at 90° (true size) from AL, for the eye
   if (SHOTS) {
     await page.evaluate(() => { const T = __app.THREE, t = new T.Vector3(...toRoom(__app.tri.point(3))), h = new T.Vector3(...__app.box.frame.holes.al.p);
       const d = t.clone().sub(h).normalize(); __inst('right', 'scope', h.clone().addScaledVector(d, t.distanceTo(h) - 0.02).toArray(), d.toArray(), 0); });
-    await sleep(2500); await shot('v42-scope.png');
+    await sleep(2500); await shot('v43-scope.png');
   }
 
-  // ---- 4. Knee size button: your holes (box AL–AM), then true size; each reloads the page
+  // ---- 4. Knee size button: average man (×1.12), then true size again; each reloads the page. Then an old 'sawbone' setting.
   await page.evaluate(() => __app.xr.exit()); await sleep(1500);
   await page.evaluate(() => document.getElementById('btnSize').click()); await sleep(1500); await ready();
   const kb = await page.evaluate(() => ({ s: __app.knee.man.scale, mode: __app.settings.box.kneeSize, al: __app.knee.man.portalsMM.al, am: __app.knee.man.portalsMM.am, btn: document.getElementById('btnSize').textContent }));
-  const boxMM = Math.hypot(AL[0] - AM[0], AL[1] - AM[1], AL[2] - AM[2]) * 1000, kbMM = Math.hypot(...kb.al.map((x, i) => x - kb.am[i]));
-  ok(kb.mode === 'box' && Math.abs(kbMM - boxMM) < 0.5 && /your holes/.test(kb.btn), `Knee size "your holes": AL–AM ${kbMM.toFixed(1)} mm = your holes ${boxMM.toFixed(1)} mm (×${kb.s.toFixed(3)})`);
+  const kbMM = Math.hypot(...kb.al.map((x, i) => x - kb.am[i]));
+  ok(kb.mode === 'man' && kb.s === 1.12 && Math.abs(kbMM - 50.5) < 0.3 && /average man/.test(kb.btn), `Knee size "average man": ×${kb.s}, AL–AM ${kbMM.toFixed(1)} mm`);
   await page.evaluate(() => document.getElementById('btnSize').click()); await sleep(1500); await ready();
   const kt = await page.evaluate(() => ({ s: __app.knee.man.scale, mode: __app.settings.box.kneeSize }));
-  ok(kt.mode === 'true' && kt.s === 1, 'Knee size "true": ×1 after the reload');
-  await page.evaluate(() => document.getElementById('btnSize').click()); await sleep(1500); await ready();
-  ok(await page.evaluate(() => __app.settings.box.kneeSize === 'sawbone' && Math.abs(__app.knee.man.scale - 65 / 35.1) < 1e-9), 'and back to Sawbone size');
+  ok(kt.mode === 'true' && kt.s === 1, 'and back to true size (×1) after the reload');
+  await page.evaluate(() => { const k = 'kn33-box-settings-v1', o = JSON.parse(localStorage.getItem(k)); o.box.kneeSize = 'sawbone'; localStorage.setItem(k, JSON.stringify(o)); location.reload(); });
+  await sleep(1500); await ready();
+  ok(await page.evaluate(() => __app.settings.box.kneeSize === 'true' && __app.knee.man.scale === 1), "an old 'sawbone' setting loads the true size");
 
   ok(errors.length === 0, 'no page errors' + (errors.length ? ': ' + errors.slice(0, 3).join(' | ') : ''));
   await browser.close();
