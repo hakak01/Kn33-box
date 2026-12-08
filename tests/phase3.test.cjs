@@ -73,7 +73,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const touch = async p => { await pose(p, [0, -0.2, -1]); await sleep(900); await press('trigger'); await sleep(1500); };
   const calibrate = async pts => {
     await page.evaluate(() => { __app.menu.setTab('box'); __app.settings.box.method = 'touch'; __app.box.startCalibrate(); });
-    for (const p of pts.slice(0, 4)) await touch(p);
+    for (const p of pts.slice(0, 3)) await touch(p);
+    await page.evaluate(() => __app.box.aButton());   // v4.5: A = skip the wall touch
+    await touch(pts[3]);
     await page.evaluate(() => __app.box.setHole('top'));
     for (const p of pts.slice(4)) await touch(p);
     return page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && ['low', 'lam', 'top', 'tam'].every(id => __app.box.frame.holes[id])));
@@ -267,7 +269,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   }
   if (!probeChecked) ok(false, 'probe tip on the knee: the probe never got into the joint');
   const dr = await page.evaluate(() => ({ state: __app.tri.drill.state, saved: __app.settings.tri.results.length, touches: __app.contact.probeT.touches.tip }));
-  ok(dr.state === 'done' && dr.saved >= 1 && touched >= 4, `drill done: ${touched} of 5 targets touched, saved; probe tip touches: cartilage ${dr.touches.cartilage}, meniscus ${dr.touches.meniscus}, bone ${dr.touches.bone}`);
+  ok(dr.state === 'done' && dr.saved >= 1 && touched >= 4, `drill ${dr.state}: ${touched} of 5 targets touched, ${dr.saved} saved; probe tip touches: cartilage ${dr.touches.cartilage}, meniscus ${dr.touches.meniscus}, bone ${dr.touches.bone}`);
 
   // ---- 7. scope push: the synovium near the lens is pushed out of the scope (js/soft.js softMoveJS)
   const pu = await page.evaluate(() => {

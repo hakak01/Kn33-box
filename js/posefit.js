@@ -13,6 +13,7 @@
 export * from './posemath.js';
 import { dir4, rotLine, mul4, apply4, shift4, gaps, solvePose as solveFlexAxis, PAT_RATIO, buildPoseModel as buildBase } from './posemath.js';
 import { stressedAt } from './kneemotion.js';
+import { FLUID, extFade } from './kneemath.js';
 
 const DEG = Math.PI / 180;
 export const POSE_NAMES = { flex90: 'Flexion', ext: 'Full extension (0°)', valgus: 'Valgus stress (opens medial)', fig4: 'Figure-of-4 (varus, opens lateral)' };
@@ -44,8 +45,9 @@ export function buildPoseModel(inp) {
 }
 
 const PHI_NEAR = 20 * DEG;   // v4.4: the last frame's patella turn is a start only within 20° of the expected turn
-/** Patella pose for femur pose F (posemath's step 3, copied: its helpers are private there). guess = start turn (rad). */
-function patellaFor(m, F, guess) {
+/** Patella pose for femur pose F (posemath's step 3, copied: its helpers are private there). guess = start turn (rad).
+ *  v4.5 lift = extra gap to the femur (m): the distended knee's patella floats off the trochlea (js/kneemath.js FLUID). */
+function patellaFor(m, F, guess, lift = 0) {
   const { T, P0, Lt, rho } = m.pat;
   const len = a => Math.hypot(a[0], a[1], a[2]);
   const rel = (phi, r) => mul4(rotLine(m.axis.p, m.axis.d, phi), shift4([rho[0] * r, rho[1] * r, rho[2] * r]));
@@ -69,7 +71,7 @@ function patellaFor(m, F, guess) {
   // femur. posemath's secant (from the last shift) could jump to that one and stay there (patella 8 cm off, portals 4 cm off,
   // now and then, by frame timing). So: start from the last shift, step OUT until the patella is clear (G > 0), step IN
   // (≤ 5 mm a step) to the first sign change, then regula falsi inside that bracket: always the root met from outside.
-  const G = r => { const ph = rootPhi(r); return { ph, g: ph === null ? NaN : gap(ph, r) - g0 }; };
+  const G = r => { const ph = rootPhi(r); return { ph, g: ph === null ? NaN : gap(ph, r) - g0 - lift }; };
   const STEP = 0.005 * (m.u || 1), FAR = 0.05 * (m.u || 1), TOL = 2e-5;
   let r = Number.isFinite(m.patR) && Math.abs(m.patR) < FAR ? m.patR : 0, A = G(r);
   if (A.ph === null && r !== 0) { r = 0; A = G(0); }
@@ -98,7 +100,7 @@ function patellaFor(m, F, guess) {
     } else if (A.ph !== null) phi = A.ph;
   }
   if (A.ph !== null) m.patR = r;
-  return { P: mul4(F, rel(phi, r)), phi, phiDeg: phi / DEG, tendonErrMM: f(phi, r) * 1000, patShiftMM: r * 1000 };
+  return { P: mul4(F, rel(phi, r)), phi, phiDeg: phi / DEG, tendonErrMM: f(phi, r) * 1000, patShiftMM: r * 1000, liftMM: lift * 1000 };
 }
 
 /**
@@ -115,7 +117,9 @@ export function solvePose(m, prm, { fast = false, prevPhi = null } = {}) {
   // used only while it is near that: from it alone a slow frame (a big flexion step) could land on a 2nd root ~80° further
   // (patella flipped over) and stay there (portals 4 cm off).
   const exp = -PAT_RATIO * m.sgn * (prm.flex - m.restFlex) * DEG;
-  if (m.pat) Object.assign(out, patellaFor(m, r.F, prevPhi !== null && Math.abs(prevPhi - exp) < PHI_NEAR ? prevPhi : exp));
+  // v4.5 fluid: m.fluidMM (js/kneepose.js, Position page) or FLUID.gapMM, at the knee size, less with flexion (extFade)
+  const lift = (Number.isFinite(m.fluidMM) ? m.fluidMM : FLUID.gapMM) / 1000 * (m.u || 1) * extFade(prm.flex);
+  if (m.pat) Object.assign(out, patellaFor(m, r.F, prevPhi !== null && Math.abs(prevPhi - exp) < PHI_NEAR ? prevPhi : exp, lift));
   return out;
 }
 

@@ -74,3 +74,31 @@ export function portalNow(pmm, w, P) {
   const v = pmm.map(x => x / 1000), q = apply4(P, v);
   return [(v[0] + (q[0] - v[0]) * w) * 1000, pmm[1], (v[2] + (q[2] - v[2]) * w) * 1000].map(x => Math.round(x * 100) / 100);
 }
+
+// ---------- v4.5: leg holder on the tibial shaft; the distended knee in extension ----------
+/** Forward lean (°) of the tibial SHAFT vs the knee frame's +y (the plateau normal): centroids of two slices near the tibia's
+ *  cut end (pos: flat x,y,z in m; s = knee size): [end, end + 10 mm] -> [end + 15, end + 25 mm]. + = the shaft goes up and to
+ *  the front. oks003: 6.7° (its posterior tibial slope). The leg holder (js/boxmath.js legFrame) holds the shaft, not the plateau. */
+export function shaftLean(pos, s = 1) {
+  let lo = Infinity;
+  for (let i = 1; i < pos.length; i += 3) lo = Math.min(lo, pos[i]);
+  const cen = (a, b) => {
+    const c = [0, 0, 0, 0];
+    for (let i = 0; i < pos.length; i += 3) { const y = pos[i + 1] - lo; if (y >= a * s && y <= b * s) { c[0] += pos[i]; c[1] += pos[i + 1]; c[2] += pos[i + 2]; c[3]++; } }
+    return c[3] ? c.map(x => x / c[3]) : null;
+  };
+  const A = cen(0, 0.010), B = cen(0.015, 0.025);
+  return A && B ? Math.atan2(B[2] - A[2], B[1] - A[1]) * 180 / Math.PI : 0;
+}
+// Distended knee (arthroscopy fluid): in extension the patella lifts off the trochlea by FLUID.gapMM (js/posefit.js; the
+// Position page sets it), less with flexion and none from fadeDeg on (the patella is then held in the trochlea; joint volume
+// falls with flexion, Funk 1991). The portals lie lower (further back) in extension (portalDropMM), at the level of that gap,
+// so the scope from the front wall goes between the patella and the trochlea (v4.5 test: 6 mm gap -> scope from AL passes
+// straight in with ~6 mm to bone, from AM tilted ~10° down). 90° is unchanged.
+export const FLUID = { gapMM: 6, fadeDeg: 60 };
+// portals in extension: dropMM lower + perGap × the gap (they ride up ~0.6 mm with the tendon per mm the patella lifts)
+export const PORTAL_EXT = { dropMM: 3.5, perGap: 0.6 };
+/** 1 at 0° flexion -> 0 at FLUID.fadeDeg and beyond. */
+export const extFade = flexDeg => Math.min(1, Math.max(0, 1 - flexDeg / FLUID.fadeDeg));
+/** How much lower (further back, mm at true size) the portals lie at this flexion with this fluid gap (mm). */
+export const portalDropMM = (flexDeg, gapMM = FLUID.gapMM) => (PORTAL_EXT.dropMM + PORTAL_EXT.perGap * gapMM) * extFade(flexDeg);

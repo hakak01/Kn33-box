@@ -15,7 +15,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
 import { loadSDF } from './sdf.js';
 import { gradient } from './sdf.js';
-import { toKnee, lineWeights, blendLine, portalWeight, portalNow } from './kneemath.js';
+import { toKnee, lineWeights, blendLine, portalWeight, portalNow, shaftLean, portalDropMM, FLUID } from './kneemath.js';
+import { legFrame } from './boxmath.js';
 import { KS, setKneeSize, scaleSDF, scaleMotion } from './kneescale.js';
 
 const DIR = 'models/knee/';
@@ -68,6 +69,8 @@ export class Knee {
       o.matrixAutoUpdate = false;            // the femur / patella get their pose matrix (phase 2); all start as built
       this.parts[o.name] = o;
     });
+    // v4.5: the tibial shaft's forward lean vs the plateau normal (posterior slope): the leg holder holds the shaft (leg())
+    this.leanDeg = this.parts.tibia ? shaftLean(this.parts.tibia.geometry.attributes.position.array, s) : 0;
     this.group.add(gltf.scene);
     this.motion = scaleMotion(await fetch(DIR + 'motion.json', { cache: 'no-store' }).then(r => (r.ok ? r.json() : null)).catch(() => null), s);
     onStatus('Knee loaded. Loading its distance fields…');
@@ -77,6 +80,10 @@ export class Knee {
 
   /** Tibia frame for js/boxmath.js kneePlacement (knee frame: J at 0, medial x, up y, front z). */
   tibia() { return this.man ? this.man.tibia : null; }
+  /** v4.5: the frame the leg holder holds (js/boxmath.js kneePlacement): the tibia frame turned about its medial axis so its
+   *  up = up the tibial SHAFT (not the plateau normal: oks003 slope 6.8°). At 90° the shaft hangs plumb and the front of the
+   *  tibia lies along the box wall; in figure-of-4 the tibia lies parallel to the wall. */
+  leg() { return this.man ? legFrame(this.man.tibia, this.leanDeg || 0) : null; }
   /** Portal points (mm, knee frame) from the knee files (MRI pose, scaled to the knee size). */
   portalsMM() { return this.man ? this.man.portalsMM : null; }
   /** v4.2: portal points (mm, knee frame) in the pose NOW. v4.3: a portal lies just behind the patellar tendon, 1 cm to
@@ -85,10 +92,16 @@ export class Knee {
    *  the MRI, so the patella and tendon come up to the box wall. MRI pose / no tendon follow yet: the files' points. */
   portalsNow() {
     const p = this.portalsMM(), f = this.follow.patellar_tendon;
-    if (!p || !this.posed || !f) return p;
+    if (!p) return p;
+    // v4.5: in extension the portals lie lower (further back): at the level of the gap between the lifted patella and the
+    // trochlea (js/kneemath.js portalDropMM; none from 60° flexion). Before the first pose: the MRI pose (extension).
+    const gap = !this.posed ? 0 : Number.isFinite(this.fluidMM) ? this.fluidMM : FLUID.gapMM;   // unposed: patella not lifted
+    const d = portalDropMM(this.posed ? this.flexNow : 0, gap) * (this.man.scale || 1);
+    const drop = q => (d ? [q[0], q[1], Math.round((q[2] - d) * 100) / 100] : q);
+    if (!this.posed || !f) return { al: drop(p.al), am: drop(p.am) };
     if (!this.portalW) this.portalW = { al: portalWeight(p.al, f.base, f.w), am: portalWeight(p.am, f.base, f.w) };
     const P = this.patMat.elements;
-    return { al: portalNow(p.al, this.portalW.al, P), am: portalNow(p.am, this.portalW.am, P) };
+    return { al: drop(portalNow(p.al, this.portalW.al, P)), am: drop(portalNow(p.am, this.portalW.am, P)) };
   }
 
   /** Draw the knee at a placement (null = hide). look: 'solid' | 'see' (see-through) | 'off'. */
@@ -111,6 +124,7 @@ export class Knee {
    *  menisci out of the femur too (skipped while it moves). */
   setPose(F, P, settle = true) {
     this.posed = !!F;
+    this.flexNow = F ? Math.atan2(-F[6], F[5]) / DEG : 0;   // femur flexion now (°): portalsNow drops the portals in extension
     if (F) this.femMat.fromArray(F); else this.femMat.identity();
     if (P) this.patMat.fromArray(P); else this.patMat.identity();
     this.femInv.copy(this.femMat).invert(); this.patInv.copy(this.patMat).invert();

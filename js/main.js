@@ -34,7 +34,7 @@ import { Tour } from './tour.js';
 import { swapHands } from './hands.js';
 import { KS, SIZES, sizeText, sizeWord } from './kneescale.js';
 
-export const APP_VERSION = '4.4';
+export const APP_VERSION = '4.5';
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; };
 S.load();
@@ -102,7 +102,7 @@ const box = new BoxMode({ scene, rod, probe, rodMount, probeMount,
     return { a: a.toArray(), d: d.toArray(), L: rod.lenM };
   },
   headPos: () => camera.getWorldPosition(new THREE.Vector3()).toArray(),
-  tibia: () => knee.tibia(),
+  tibia: () => knee.leg(),                       // v4.5: the leg holder holds the tibial shaft (not the plateau)
   // v4.0 leg holder: the knee's flexion now (animated) tilts the tibia (0° = flat, patella up); figure-of-4 turns it medial side up.
   // Before the positions work the knee is drawn as scanned (MRI, nearly straight), so it lies flat.
   poseNow: () => (kneePose.canPose() && kneePose.cur ? kneePose.cur : { flex: knee.man ? knee.man.numbers.mriFlexionDeg : 0, turn: 0 }),

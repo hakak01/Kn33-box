@@ -11,7 +11,8 @@ import zlib from 'zlib';
 import { readKnee } from './kneeglb.mjs';
 import { parseSDF } from '../../js/sdf.js';
 import { buildPoseModel, solvePose, vertexNormals, pickNormals, poseParams, useShaft, shaftDir, useTable } from '../../js/posefit.js';
-import { apply4, lineWeights, blendLine, portalWeight, portalNow } from '../../js/kneemath.js';
+import { apply4, lineWeights, blendLine, portalWeight, portalNow, portalDropMM } from '../../js/kneemath.js';
+import { STOPS } from '../../js/tourmath.js';
 import { followTables, restPt, boneWeights } from '../../js/softfollow.js';
 import { invRigid } from '../../js/posemath.js';
 
@@ -58,9 +59,10 @@ function position(id) {
   const rot = v => [Fm[0] * v[0] + Fm[4] * v[1] + Fm[8] * v[2], Fm[1] * v[0] + Fm[5] * v[1] + Fm[9] * v[2], Fm[2] * v[0] + Fm[6] * v[1] + Fm[10] * v[2]];
   const rotP = v => [Pm[0] * v[0] + Pm[4] * v[1] + Pm[8] * v[2], Pm[1] * v[0] + Pm[5] * v[1] + Pm[9] * v[2], Pm[2] * v[0] + Pm[6] * v[1] + Pm[10] * v[2]];
   const turnN = (key, nv) => (key.startsWith('femoral') || key === 'femur' ? rot(nv) : key.startsWith('patella') ? rotP(nv) : nv);
-  // v4.3: the portals of THIS position (they follow the patellar tendon, as js/knee.js portalsNow)
-  const portal = {};
-  for (const k of ['al', 'am']) portal[k] = portalNow(K.man.portalsMM[k], portalWeight(K.man.portalsMM[k], TP, TW), Pm).map(x => x / MM);
+  // v4.3: the portals of THIS position (they follow the patellar tendon, as js/knee.js portalsNow); v4.5: lower in extension
+  // (the patella is lifted by the default fluid gap, js/kneemath.js FLUID)
+  const portal = {}, drop = portalDropMM(flex);
+  for (const k of ['al', 'am']) { const q = portalNow(K.man.portalsMM[k], portalWeight(K.man.portalsMM[k], TP, TW), Pm); q[2] -= drop; portal[k] = q.map(x => x / MM); }
   return { id, flex, block, inCavity, move, turnN, portal };
 }
 
@@ -117,6 +119,17 @@ const r1 = x => Math.round(x * 10) / 10;
 const show = (name, pos, r, follows) => console.log(`${name.padEnd(26)} ${pos.id.padEnd(6)} p [${r.p ? r.p.map(x => r1(x * MM)).join(', ') : '-'}]` +
   `${follows ? ` follows ${follows}` : ''} · seen from AL by ${r.hits ?? 0} placements (of ${r.tried} points)${r.view ? `, nearest lens ${r1(r.view.dm)} mm` : ''}`);
 
+// v4.5: are the stops in js/tourmath.js still seen (portals lower in extension, patella lifted)?
+console.log('--- js/tourmath.js stops now (seen from AL by how many placements)');
+const PIDX = {};   // nearest vertex of a part to a point (mm), for its normal
+const nearIdx = (key, pmm) => { const a = P[key].pos; let b = 0, bd = Infinity; for (let i = 0; i < a.length / 3; i++) { const d = Math.hypot(a[3 * i] * MM - pmm[0], a[3 * i + 1] * MM - pmm[1], a[3 * i + 2] * MM - pmm[2]); if (d < bd) { bd = d; b = i; } } return b; };
+const PART = { patella: 'patellar_cartilage', femur: 'femoral_cartilage', acl: 'acl', pcl: 'pcl', meniscus_m: 'meniscus_m', meniscus_l: 'meniscus_l', tibia: 'tibial_cartilage_l' };
+const HINTPOS = h => (/^Extension/.test(h) ? 'ext' : /^Valgus/.test(h) ? 'valgus' : /^Figure/.test(h) ? 'fig4' : 'flex90');
+for (const st of STOPS) for (const q of st.pts) {
+  const key = PART[q.follows], i = nearIdx(key, q.p), N = NRM[key] || (NRM[key] = normals(key)), pos = POS[HINTPOS(st.hint)];
+  const p = q.p.map(x => x / MM), r = seen(pos, pos.move(key, i, p), pos.turnN(key, [N[3 * i], N[3 * i + 1], N[3 * i + 2]]));
+  console.log(`${(st.name + (q.label ? ' ' + q.label : '')).padEnd(34)} ${pos.id.padEnd(6)} seen by ${r.hits}${r.best ? `, nearest lens ${r1(r.best.dm)} mm` : ''}`);
+}
 console.log('--- tour stops');
 const fc = P.femoral_cartilage.pos;
 const STOP = [

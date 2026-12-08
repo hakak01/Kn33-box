@@ -90,7 +90,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const calBox = async low => {
     await page.evaluate(() => { __app.menu.setTab('box'); __app.settings.box.method = 'touch'; __app.box.startCalibrate(); });
     for (const p of [AL, AM, low]) await touch(p);
-    await page.evaluate(() => __app.box.aButton());   // A = skip LOW-AM
+    await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });   // A = skip the wall (v4.5), A = skip LOW-AM
   };
   await page.evaluate(() => { __app.settings.box.side = 'right'; });
   await calBox(LOW);
@@ -103,7 +103,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const posAt = async (id, flex) => {
     await page.evaluate(([i, f]) => { if (f !== undefined) __app.settings.box.pose.flexDeg = f; __app.kneePose.set(i); __app.S.changed(); }, [id, flex]); await sleep(1600);
     return page.evaluate(() => {
-      const T = __app.THREE, k = __app.knee, p = __app.box.kneeT(), tib = __app.knee.man.tibia;
+      const T = __app.THREE, k = __app.knee, p = __app.box.kneeT(), tib = __app.knee.leg();   // v4.5: the tibial SHAFT frame (leg holder)
       const dir = v => new T.Vector3(...v).transformDirection(k.group.matrix).toArray();
       const fem = new T.Vector3(0, 1, 0).transformDirection(k.femMat).transformDirection(k.group.matrix).toArray();
       return { site: p.site, err: p.errMM, warn: p.warn, text: p.text, place: __app.box.placeText(), patella: dir(tib.e1), medial: dir(tib.e2), prox: dir(tib.u), femur: fem,

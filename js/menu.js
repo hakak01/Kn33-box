@@ -56,8 +56,10 @@ export function createMenu(a) {
     T(20, 366, 560, 30, () => bv().results, { size: 19, color: '#8fb0b8' }),
     B(20, 404, 275, 56, () => (box.step === 'idle' ? 'Calibrate box' : 'Cancel (A)'), () => (box.step === 'idle' ? box.startCalibrate() : box.cancel())),
     B(305, 404, 275, 56, 'Use saved box', () => box.useSaved(), { disabled: () => !box.saved.has }),
-    B(20, 468, 275, 50, () => `Method: ${box.method === 'swing' ? 'SWING' : 'TOUCH'}`, () => box.toggleMethod()),
-    B(305, 468, 275, 50, () => `Overlay: ${S.settings.box.overlay ? 'ON' : 'off'}`, () => { S.settings.box.overlay = !S.settings.box.overlay; S.changed(); }),
+    B(20, 468, 180, 50, () => `Method: ${box.method === 'swing' ? 'SWING' : 'TOUCH'}`, () => box.toggleMethod(), { size: 21 }),
+    B(210, 468, 180, 50, () => `Overlay: ${S.settings.box.overlay ? 'ON' : 'off'}`, () => { S.settings.box.overlay = !S.settings.box.overlay; S.changed(); }, { size: 21 }),
+    // v4.5: 2 scope-tip touches on the outside of the front wall turn the box (and the knee) to the true wall
+    B(400, 468, 180, 50, 'Touch wall', () => box.touchWall(), { disabled: () => !box.frame, size: 21 }),
     ...['al', 'am', 'low'].map((id, i) => B(20 + i * 190, 526, 180, 50, `Check ${id.toUpperCase()}`, () => box.retouch(id), { disabled: () => !box.frame })),
     // v4.4 optional holes: LOW-AM (below AM: left-knee figure-of-4), TOP then TOP-AM (extension / valgus from above)
     B(20, 584, 180, 50, 'Add LOW-AM', () => box.setHole('lam'), { disabled: () => !box.frame, size: 21 }),
@@ -136,13 +138,15 @@ export function createMenu(a) {
   };
   const posePage = [
     T(20, 84, 560, 40, 'Knee position', { size: 30, weight: 700, color: '#ffffff' }),
-    T(20, 126, 560, 56, 'Left thumbstick up / down = flexion 0–90°, press = next position. Leg holder: femur level into the box, the leg swings.', { size: 20, wrap: true, color: '#8fb0b8' }),
+    T(20, 126, 560, 56, 'Left thumbstick up / down = flexion 0–90°, press = next position. Leg holder: the tibial shaft along the front wall (hangs at 90°), femur into the box.', { size: 20, wrap: true, color: '#8fb0b8' }),
     ...POSE_IDS.map((id, i) => B(20 + i * 142, 186, 134, 60, POSE_SHORT[id], () => a.kneePose.set(id), { active: () => pc().id === id, size: 21 })),
     ...[0, 30, 60, 90].map((f, i) => B(20 + i * 94, 256, 86, 52, `${f}°`, () => setFlex(f), { active: () => pc().id === 'flex90' && Math.round(pc().flexDeg) === f, size: 21 })),
     B(396, 256, 88, 52, '−5°', () => setFlex(pc().flexDeg - 5), { size: 21 }),
     B(492, 256, 88, 52, '+5°', () => setFlex(pc().flexDeg + 5), { size: 21 }),
-    B(20, 316, 270, 52, () => `Valgus at ${pc().valgusFlexDeg}° flexion`, () => { pc().valgusFlexDeg = next([15, 20, 25, 30], pc().valgusFlexDeg); S.changed(); }, { size: 20 }),
-    B(310, 316, 270, 52, () => `Stress ${pc().stressPct} % of laxity`, () => { pc().stressPct = next([50, 75, 100], pc().stressPct); S.changed(); }, { size: 20 }),
+    B(20, 316, 180, 52, () => `Valgus at ${pc().valgusFlexDeg}°`, () => { pc().valgusFlexDeg = next([15, 20, 25, 30], pc().valgusFlexDeg); S.changed(); }, { size: 20 }),
+    B(210, 316, 180, 52, () => `Stress ${pc().stressPct} %`, () => { pc().stressPct = next([50, 75, 100], pc().stressPct); S.changed(); }, { size: 20 }),
+    // v4.5 fluid: the patella floats off the trochlea in extension (less with flexion, none from 60°)
+    B(400, 316, 180, 52, () => `PF gap ${a.kneePose.fluidMM} mm`, () => a.kneePose.nextFluid(), { size: 20 }),
     T(20, 376, 560, 60, () => a.kneePose.text(), { size: 20, wrap: true, color: COLORS.good }),
     T(20, 438, 560, 64, () => motionText(), { size: 18, wrap: true, color: COLORS.info, lineHeight: 24 }),
     T(20, 506, 560, 180, () => a.box.placeText() || 'Calibrate the box first (Box page).', { size: 20, wrap: true }),

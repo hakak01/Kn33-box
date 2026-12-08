@@ -16,13 +16,17 @@
 import * as THREE from 'three';
 import * as S from './settings.js';
 import { kneePlacement, boxFrame, distText, HoleLock, Sampler, LineSampler, linePivot, swingGrade, depthText, dist, HOLE_IDS, HOLE_NAMES, IN_RADIUS_M,
-  EXTRA_IDS, siteFor, swapOf, blendPlacement, toBox, dirWords,
+  EXTRA_IDS, siteFor, swapOf, blendPlacement, toBox, dirWords, wallFix,
   toAnchor, fromAnchor, dirToAnchor, dirFromAnchor, STOP, clearance, nearestPart, stopDepth, giveStop, PushTracker, pushPulse } from './boxmath.js';
 import { gradient } from './sdf.js';
 import { ANIM_S } from './posemath.js';
 
 const RETOUCH_LIMIT_MM = 2;    // target: re-touch of a hole within 2 mm of its saved point
-const STEPS = ['al', 'am', 'low', 'lam'];   // "Calibrate box"; LOW-AM is optional (A = skip)
+// "Calibrate box": AL, AM, LOW, then (v4.5) w1 + w2 = 2 scope-tip touches on the outside of the front wall (A = skip both), then
+// LOW-AM (optional, A = skip). Box page "Touch wall" = w1 + w2 alone.
+const STEPS = ['al', 'am', 'low', 'w1', 'w2', 'lam'];
+const WALL_IDS = ['w1', 'w2'];
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const WHERE = { low: 'straight below AL', lam: 'straight below AM', top: 'top surface', tam: 'top, beside TOP' };
 const COL = { scope: 0x35e0ff, probe: 0xffa040 };
 const NAME = { scope: 'Scope', probe: 'Probe' };
@@ -41,7 +45,7 @@ export class BoxMode {
   constructor(ctx) {
     this.c = ctx;
     this.frame = null;                   // active box frame (after calibration or "Use saved calibration")
-    this.step = 'idle';                  // 'idle' | 'al' | 'am' | 'low' | 'lam' (calibrating) | 'retouch' | 'one' (one optional hole)
+    this.step = 'idle';                  // 'idle' | 'al' | 'am' | 'low' | 'w1' | 'w2' | 'lam' (calibrating; w = wall touch) | 'retouch' | 'one' (one optional hole)
     this.retouchId = null; this.oneId = null;
     this.sampler = new Sampler(0.5, 0.003);
     this.swing = new LineSampler();       // swing method: rod lines for 3 s
@@ -95,7 +99,7 @@ export class BoxMode {
     const f = this.frame, site = this.siteNow(), pn = (this.c.poseNow && this.c.poseNow()) || { flex: 90, turn: 0 };
     const opt = { side: S.settings.box.side === 'left' ? 'left' : 'right', flexDeg: +pn.flex.toFixed(2), turn: +pn.turn.toFixed(3) };
     const portals = this.portals();
-    const key = JSON.stringify([site, f.holes.al.n, HOLE_IDS.map(id => f.holes[id] ? f.holes[id].p : 0), tib.J, portals, opt]);
+    const key = JSON.stringify([site, f.holes.al.n, HOLE_IDS.map(id => f.holes[id] ? f.holes[id].p : 0), tib.J, tib.leanDeg || 0, portals, opt]);
     if (key !== this._pk) { this._pk = key; this._target = kneePlacement(f, tib, portals, site, opt); }
     if (site !== this._site) {           // another hole pair: move there from where the knee is now
       this._from = this._site !== undefined && this._last ? this._last : null; this._site = site; this._t0 = this.t;
@@ -146,6 +150,9 @@ export class BoxMode {
   // ---------- calibration ----------
   /** What to do for one hole, in the chosen method. */
   _ask(id) {
+    if (WALL_IDS.includes(id)) return `WALL ${id === 'w1' ? 1 : 2} of 2: scope tip flat on the OUTSIDE of the front wall, ` +
+      `${id === 'w1' ? 'about 5 cm to the LEFT of the AL hole' : 'about 5 cm to the RIGHT of the AM hole'}, scope straight at the wall. Hold still, trigger. ` +
+      `A = ${this.wallOnly ? 'cancel' : 'skip'}.`;
     const H = HOLE_NAMES[id], opt = this.step === id && EXTRA_IDS.includes(id);   // optional step of "Calibrate box" (LOW-AM)
     if (opt) return `OPTIONAL ${H} hole (${WHERE[id]}, left-knee figure-of-4): ` +   // short: the panel cuts long text
       (this.method === 'swing' ? 'scope through it, trigger, swing 3 s.' : 'scope tip on its centre, trigger.') +
@@ -157,8 +164,8 @@ export class BoxMode {
   }
   /** Calibration step running (any hole of "Calibrate box"). */
   calibrating() { return STEPS.includes(this.step); }
-  startCalibrate() { this.pts = {}; this.dirs = {}; this.step = 'al'; this.sampler.reset(); this.swing.reset(); this.msg = this._ask('al'); this.c.changed(); }
-  cancel() { this.step = 'idle'; this.retouchId = null; this.oneId = null; this.sampler.reset(); this.swing.reset(); this.msg = 'Cancelled.'; this.c.changed(); }
+  startCalibrate() { this.pts = {}; this.dirs = {}; this.wallOnly = false; this.step = 'al'; this.sampler.reset(); this.swing.reset(); this.msg = this._ask('al'); this.c.changed(); }
+  cancel() { this.step = 'idle'; this.retouchId = null; this.oneId = null; this.wallOnly = false; this.sampler.reset(); this.swing.reset(); this.msg = 'Cancelled.'; this.c.changed(); }
   /** Box page button: swing <-> touch (not while a hole is being recorded). */
   toggleMethod() {
     if (this.isBusy()) return;
@@ -200,8 +207,18 @@ export class BoxMode {
     this._rebuild(); S.changed(); S.save();
     this.msg = 'LOW-AM, TOP and TOP-AM forgotten: extension / valgus lie on AL + AM; left-knee figure-of-4 turns on AM.'; this.c.changed();
   }
-  /** A on the Box page: skip the optional LOW-AM during "Calibrate box"; else cancel. */
+  /** v4.5 Box page "Touch wall": 2 scope-tip touches on the outside of the front wall turn the box to the true wall. */
+  touchWall() {
+    if (this.isBusy()) return;
+    if (!this.frame) { this.msg = 'Calibrate the box (or Use saved) first.'; this.c.changed(); return; }
+    this.wallOnly = true; this.wall = []; this.step = 'w1'; this.retouchId = null; this.oneId = null; this.sampler.reset(); this.swing.reset();
+    this.msg = this._ask('w1'); this.c.changed();
+  }
+  /** A on the Box page: skip the wall touches / the optional LOW-AM during "Calibrate box"; else cancel. */
   aButton() {
+    if (!this.isBusy() && WALL_IDS.includes(this.step) && !this.wallOnly) {
+      this.step = 'lam'; this.msg = `Wall skipped (the box is turned by the holes alone). Now ${this._ask('lam')}`; this.c.changed(); return;
+    }
     if (!this.isBusy() && this.step === 'lam') { this.step = 'idle'; this.msg = 'LOW-AM skipped. Box calibration done.'; this.c.changed(); return; }
     if (this.step !== 'idle') this.cancel();
   }
@@ -216,7 +233,9 @@ export class BoxMode {
   trigger() {
     if (this.step === 'idle' || this.isBusy()) return;
     if (!this.c.scopeTip()) { this.msg = 'Scope not tracked.'; this.c.changed(); return; }
-    if (this.method === 'swing') { this.swing.start(this.t); this._progT = 0; this.msg = 'Swing the handle in a small circle… (3 s)'; }
+    if (this.method === 'swing' && !WALL_IDS.includes(this.step)) {   // (the wall is always a tip touch)
+      this.swing.start(this.t); this._progT = 0; this.msg = 'Swing the handle in a small circle… (3 s)';
+    }
     else { this.sampler.start(this.t); this.msg = 'Hold still…'; }
     this.c.changed();
   }
@@ -240,6 +259,7 @@ export class BoxMode {
   /** A hole point was measured (touch or swing): hole check, or the next calibration step. note = swing quality text,
    *  d = rod direction handle -> tip (or null). */
   _gotPoint(p, note, d = null) {
+    if (WALL_IDS.includes(this.step)) { this._wallPoint(p); return; }
     if (this.step === 'retouch') {
       const h = this.frame.holes[this.retouchId], mm = dist(p, h.p) * 1000, pass = mm <= RETOUCH_LIMIT_MM;
       this.msg = `${HOLE_NAMES[this.retouchId]}: ${mm.toFixed(1)} mm from the saved point (target ≤ ${RETOUCH_LIMIT_MM} mm) — ${pass ? 'PASS' : 'FAIL: recalibrate'}${note}`;
@@ -264,12 +284,34 @@ export class BoxMode {
     const eye = this.c.headPos(), ds = ['al', 'am', 'low'].map(id => this.dirs[id]).filter(Boolean);
     const inward = ds.length ? ds.reduce((s, v) => s.map((x, k) => x + v[k]), [0, 0, 0]) : null;   // mean rod direction at AL, AM, LOW
     const f = boxFrame(this.pts.al, this.pts.am, this.pts.low, eye, this._extra(), inward);
-    this.frame = f; this.step = 'lam';
+    this.frame = f; this.step = 'w1'; this.wall = [];
     const c = S.settings.box.cal;
     c.has = true; c.lowCal = true; c.al = [...this.pts.al]; c.am = [...this.pts.am]; c.low = [...this.pts.low]; c.nFront = [...f.holes.al.n];
-    c.date = new Date().toISOString().slice(0, 16); c.method = this.method;
+    c.date = new Date().toISOString().slice(0, 16); c.method = this.method; c.wallDeg = null; c.wallDate = '';
     this.newAnchor(); S.changed(); S.save();   // save now: a new calibration must not be lost if the browser closes
-    this.msg = `Box saved${note}. Now ${this._ask('lam')}`;   // short: the panel shows 4 lines
+    this.msg = `Box saved${note}. Now ${this._ask('w1')}`;   // short: the panel shows 4 lines
+  }
+
+  /** v4.5: a wall touch (w1 / w2). After w2 the holes move onto the touched wall (boxmath wallFix): saved + new anchor. */
+  _wallPoint(p) {
+    this.wall = this.wall || [];
+    this.wall[this.step === 'w1' ? 0 : 1] = [...p];
+    if (this.step === 'w1') { this.step = 'w2'; this.msg = `WALL 1 saved. Now ${this._ask('w2')}`; return; }
+    const f = this.frame, e = S.settings.box.cal.extra, room = {};
+    for (const id of HOLE_IDS) if (f.holes[id]) room[id] = f.holes[id].p;     // every hole now (room points)
+    const front = { al: room.al, am: room.am, low: room.low };
+    if (room.lam) front.lam = room.lam;                                         // LOW-AM is on the front wall too
+    const r = wallFix(front, this.wall[0], this.wall[1]), next = this.wallOnly ? 'idle' : 'lam';
+    if (!r.ok) { this.step = 'w1'; this.wall = []; this.msg = `${r.text} Again: ${this._ask('w1')}`; return; }
+    const n = f.holes.al.n, base = boxFrame(r.holes.al, r.holes.am, r.holes.low, sub3(r.holes.al, n));   // the turned box
+    for (const id of EXTRA_IDS) if (e[id + 'Has'] && room[id]) e[id] = toBox(base, r.holes[id] || room[id]).map(v => Math.round(v * 1e6) / 1e6);
+    const c = S.settings.box.cal;
+    c.al = [...r.holes.al]; c.am = [...r.holes.am]; c.low = [...r.holes.low];
+    this.frame = this._frameOf(c.al, c.am, c.low, n); c.nFront = [...this.frame.holes.al.n];
+    c.wallDeg = +r.turnDeg.toFixed(1); c.wallDate = new Date().toISOString().slice(0, 16);
+    this.newAnchor(); S.changed(); S.save();
+    this.step = next; this.wall = []; this.wallOnly = false;
+    this.msg = r.text + (next === 'lam' ? ` Now ${this._ask('lam')}` : '');
   }
 
   // ---------- Quest anchor at AL (v20.2) ----------
@@ -593,11 +635,11 @@ export class BoxMode {
   }
   view() {
     const c = this.saved, f = this.frame;
-    const title = this.step === 'idle' ? (f ? 'Box calibrated' : 'Box not calibrated') :
+    const title = this.step === 'idle' ? (f ? 'Box calibrated' : 'Box not calibrated') : WALL_IDS.includes(this.step) ? `Touching the wall (${this.step === 'w1' ? 1 : 2} of 2)` :
       this.step === 'retouch' ? `Re-touch ${HOLE_NAMES[this.retouchId]}` : this.step === 'one' ? `Adding ${HOLE_NAMES[this.oneId]}` :
       `Calibrating ${HOLE_NAMES[this.step]}`;   // short: the panel title is one line
     const results = S.settings.box.results.slice(-3).map(r => `${HOLE_NAMES[r.hole]} ${r.mm} mm ${r.pass ? 'ok' : 'FAIL'}`).join(' · ');
-    return { title, msg: this.msg, dist: distText(f), saved: c.has ? `Saved: ${c.date.replace('T', ' ')}${c.method ? ' · ' + c.method : ''} · ${this.anchorText()}` : 'No saved calibration', results: results ? `Last hole check: ${results}` : '', warn: !!(f && f.warn), knee: this.kneeText(), kneeWarn: !!(this.kneeT() && this.kneeT().warn) };
+    return { title, msg: this.msg, dist: distText(f), saved: c.has ? `Saved: ${c.date.replace('T', ' ')}${c.method ? ' · ' + c.method : ''} · ${Number.isFinite(c.wallDeg) ? `wall touched (${c.wallDeg}°)` : 'wall NOT touched'} · ${this.anchorText()}` : 'No saved calibration', results: results ? `Last hole check: ${results}` : '', warn: !!(f && f.warn), knee: this.kneeText(), kneeWarn: !!(this.kneeT() && this.kneeT().warn) };
   }
 }
 

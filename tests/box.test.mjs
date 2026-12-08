@@ -1,7 +1,7 @@
 // Node test: box mode maths (js/boxmath.js). Run: node tests/box.test.mjs
 import fs from 'fs';
 import { boxFrame, fulcrum, inHole, HoleLock, Sampler, distText, dist, segDist, kneePlacement, tibiaFrame, tibPoint, PORTAL_DEFAULT_MM, swapOf, siteFor,
-  toAnchor, fromAnchor, dirToAnchor, dirFromAnchor, linePivot, swingGrade, LineSampler, SWING } from '../js/boxmath.js';
+  toAnchor, fromAnchor, dirToAnchor, dirFromAnchor, linePivot, swingGrade, LineSampler, SWING, wallFix, legFrame, WALL } from '../js/boxmath.js';
 import { defaults } from '../js/settings.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -166,4 +166,30 @@ ok(d.box.on === true && d.box.cal.has === false && d.box.cal.al.length === 3, 's
   const S = await import('../js/settings.js'), got = [];
   for (const o of [old, nw]) { globalThis.localStorage = { getItem: () => JSON.stringify(o), setItem() {} }; S.load(); got.push(JSON.parse(JSON.stringify(S.settings.box.cal))); }
   ok(!got[0].has && !got[0].extra.tamHas && got[1].has && got[1].extra.lamHas, 'old TOP calibration cleared on load (calibrate again); a v4.4 one kept'); }
+// v4.5: the front wall from 2 scope-tip touches. True wall: z = -0.5 (holes 45 mm apart). The swing found AM 7 mm too deep
+// and AL 2 mm too shallow (depth along the rod is the weak direction): the hole line is turned ~11° until the wall is touched.
+{ const tAL = [0, 1.0, -0.5], tAM = [0.045, 0.997, -0.5], tLO = [0, 0.955, -0.5];
+  const mAL = [0, 1.0, -0.498], mAM = [0.045, 0.997, -0.507], mLO = [0.001, 0.955, -0.503];
+  const bad = boxFrame(mAL, mAM, mLO, eye), turn0 = Math.atan2(Math.abs(bad.x[2]), bad.x[0]) * 180 / Math.PI;
+  const r = wallFix({ al: mAL, am: mAM, low: mLO }, [-0.06, 0.98, -0.5], [0.11, 0.97, -0.5]);
+  const g = boxFrame(r.holes.al, r.holes.am, r.holes.low, eye), turn1 = Math.atan2(Math.abs(g.x[2]), g.x[0]) * 180 / Math.PI;
+  ok(turn0 > 10 && r.ok && Math.abs(r.turnDeg - turn0) < 0.01 && turn1 < 1e-6 && near(g.holes.al.n[2], -1),
+    `wall touch: box turned ${turn0.toFixed(1)}° by hole depth errors -> ${turn1.toFixed(1)}° (inward still away from the user)`);
+  ok(['al', 'am', 'low'].every(id => near(r.holes[id][2], -0.5) && near(r.holes[id][0], { al: tAL, am: tAM, low: tLO }[id][0], 1.1e-3)) && near(r.moveMM.am, 7, 1e-6),
+    `holes moved straight onto the wall (AL ${r.moveMM.al.toFixed(1)}, AM ${r.moveMM.am.toFixed(1)}, LOW ${r.moveMM.low.toFixed(1)} mm), sideways kept`);
+  const near2 = wallFix({ al: mAL, am: mAM, low: mLO }, [0, 0.98, -0.5], [0.04, 0.97, -0.5]);
+  const side = wallFix({ al: mAL, am: mAM, low: mLO }, [-0.06, 0.98, -0.5], [-0.06, 0.98, -0.65]);
+  const off = wallFix({ al: mAL, am: mAM, low: mLO }, [-0.06, 0.98, -0.45], [0.11, 0.97, -0.45]);
+  ok(!near2.ok && /apart/.test(near2.text) && !side.ok && /FRONT wall/.test(side.text) && !off.ok && /off the touched wall/.test(off.text) && WALL.maxOffM === 0.03,
+    'wall touch refused: touches too close, a side wall, or 5 cm off the holes'); }
+// v4.5: the leg holder holds the tibial shaft: tib frame turned about medial so up = the shaft (lean 6.8° forward)
+{ const T = { J: [0, 0, 0], e2: [1, 0, 0], u: [0, 1, 0], e1: [0, 0, 1] }, L = legFrame(T, 6.8), a = 6.8 * Math.PI / 180;
+  const crs = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]], c = crs(L.e2, L.u);
+  ok(near(L.u[1], Math.cos(a)) && near(L.u[2], Math.sin(a)) && c.every((x, i) => near(x, L.e1[i])) && legFrame(T, 0) === T,
+    'legFrame: up = the tibial shaft (6.8° forward), still a right-handed frame; lean 0 = the plateau frame'); }
+{ const T = { J: [0.001, 0.002, 0.003], e2: [1, 0, 0], u: [0, 1, 0], e1: [0, 0, 1] }, L = legFrame(T, 6.8), P = PORTAL_DEFAULT_MM;
+  const fr = boxFrame([-0.0225, 1, 0], [0.0225, 1, 0], [-0.0225, 0.955, 0], [0, 1.3, 1]), k = kneePlacement(fr, L, P, 'front', { flexDeg: 90 });
+  const back = q => [0, 1, 2].map(i => k.R[i] * (q[0] - k.t[0]) + k.R[3 + i] * (q[1] - k.t[1]) + k.R[6 + i] * (q[2] - k.t[2]));   // room -> scan (Rᵀ)
+  ok(dist(k.scan.al, tibPoint(T, P.al)) < 1e-12 && dist(back(fr.holes.al.p), tibPoint(T, P.al)) < 1e-9,
+    'v4.5 leg frame: the AL portal is read in the knee (plateau) frame and sits exactly on the AL hole (not 6.8° turned)'); }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

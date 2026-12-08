@@ -151,7 +151,28 @@ v4.4 BUILT (user: calibrate on LOW instead of TOP; a 2nd LOW below AM for the le
   its hole in the tests). Now: shift = first root met coming in from outside (step out, step in ≤ 5 mm, regula falsi);
   turn = the root nearest 0.7 × flexion (the last frame's turn only within 20° of that). +0.3 ms per solve.
 - Tests: box (frame, swap, sites, old-settings clear), knee, size, motion (+2 patella), phase1–3, v4, v43 updated.
-Next: headset test of v4.4 (PROGRESS.md list); probe calibration, drill, tour on the headset.
+v4.5 BUILT (fifth headset photos: knee turned outward, tibia oblique to the wall, extension: portals too high, no
+patellofemoral gap):
+- Wall touch (boxmath wallFix, WALL): the hole touches fix the wall's turn poorly (a few mm depth error at AL / AM = up to
+  ~10°). Calibrate box: after LOW, steps w1 / w2 = scope tip on the OUTSIDE of the front wall, >= 60 mm apart, line within
+  35° of AL -> AM. x = the touched line (flat), n = x × up; AL, AM, LOW (+ extras, re-stored in box coords) are projected
+  onto the plane (refused if one is > 30 mm off). cal.wallDeg / wallDate; Box page "wall touched (X°)". A = skip.
+  Box page "Touch wall" = w1 + w2 alone on a saved box (wallOnly; A = cancel).
+- Leg holder holds the tibial SHAFT: kneemath shaftLean (centroids of 2 slices near the tibia's cut end) = 6.8° forward
+  of the plateau normal (posterior slope); boxmath legFrame turns the frame about e2 (u = shaft); knee.leg(); main.js
+  tibia(). tibPoint reads knee mm in the plateau frame (legFrame.plateau). 90° / figure-of-4: shaft 0.0° to the wall;
+  at 90° patella 0.2, tibia −4.5, tendon −6.9 mm (− = in front of the wall plane), femur 21 mm behind.
+- Fluid distension (kneemath FLUID gapMM 6, fadeDeg 60; extFade): posefit patellaFor(lift): the patella's gap to the
+  femur = g0 + lift, tendon length kept; lift fades to 0 at 60°. kneepose fluidMM (settings.box.pose.fluidMM), Pos page
+  "PF gap" 0 / 3 / 6 / 9 / 12. Literature: arthroscopic knee volume ~90–130 mL (Visuri 1986, Dragoo 2010, Matziolis 2015),
+  falls with flexion (Funk 1991); no paper gives a patella lift in mm: 6 mm is an estimate (scope sheath 4–5.5 mm).
+- Portals in extension (kneemath PORTAL_EXT, portalDropMM = (3.5 + 0.6 × gap) × extFade): knee.portalsNow drops them
+  (knee z) by 7.1 mm at 0° with gap 6; net ~3.3 mm lower than v4.4 (the lifted tendon carries them up). targets.mjs uses
+  them; all tour STOPS / DRILL targets still seen.
+- Tests: box (wallFix, legFrame, portal read in the plateau frame), size (shaft, lift, portals, scope clearance),
+  v45.test.cjs (new); phase1–3, v4, v43: "Calibrate box" A skips the wall.
+Next: headset test of v4.5 (PROGRESS.md list); probe calibration, drill, tour on the headset. Maybe: femur ~6° lateral
+at 90° (its valgus + rotation).
 ### Later — meniscal tears, ACL cases
 
 ## Box mode reference (from Kn33-arthos SPEC "Box mode", unchanged)

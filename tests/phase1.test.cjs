@@ -80,11 +80,11 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await page.evaluate(b => __dev.controllers.right.updateButtonValue(b, 1), btn); await sleep(150);
     await page.evaluate(b => __dev.controllers.right.updateButtonValue(b, 0), btn); await sleep(150);
   };
-  /** v4.4: touch-calibrate AL, AM, LOW (user at z = 0 looking to -z: front wall at z = -0.5), A skips LOW-AM. */
+  /** v4.4: touch-calibrate AL, AM, LOW (user at z = 0 looking to -z: front wall at z = -0.5), A skips the wall touch (v4.5), A skips LOW-AM. */
   const calibrate = async (AL, AM, LOW) => {
     await page.evaluate(() => { __app.menu.setTab('box'); __app.settings.box.method = 'touch'; __app.box.startCalibrate(); });
     for (const p of [AL, AM, LOW]) { await pose(p, [0, -0.2, -1]); await sleep(900); await press('trigger'); await sleep(1500); }
-    await page.evaluate(() => { __app.box.aButton(); });
+    await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });   // v4.5: skip WALL 1/2, skip LOW-AM
     return page.evaluate(() => __app.box.frame && __app.box.step === 'idle');
   };
   const sp = k.n.alAmMM * k.s / 1000;   // holes spaced like the knee portals (v4.2: at the knee size)

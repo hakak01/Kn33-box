@@ -45,6 +45,34 @@ export function boxFrame(al, am, low, eye = null, extra = null, inward = null) {
   return pairCheck(f);
 }
 
+// ---------- v4.5: the front wall from 2 scope-tip touches ----------
+// A hole found by swinging the scope is good sideways but its DEPTH (along the rod) can be 5–10 mm off. With AL and AM 45 mm
+// apart that turns the AL–AM line, the wall drawn and the knee by up to ~10° (seen on the headset: knee turned outwards,
+// tibia oblique to the wall). Two touches on the outside of the front wall give the true wall; the holes move onto it.
+export const WALL = { minApartM: 0.06, maxTurnDeg: 35, maxOffM: 0.03 };
+/**
+ * holes = { id: room point } (AL, AM, LOW, LOW-AM…), w1, w2 = the scope tip on the OUTSIDE of the front wall (room points, m)
+ * on either side of the holes. The wall = the upright plane through w1 and w2. Returns { ok, text } and, when ok,
+ * holes (each moved straight onto the wall), turnDeg (wall line vs the old AL->AM line, level), moveMM { id: mm }.
+ */
+export function wallFix(holes, w1, w2) {
+  const v = [w2[0] - w1[0], 0, w2[2] - w1[2]], L = len(v);
+  if (L < WALL.minApartM) return { ok: false, text: `The 2 wall touches are only ${(L * 1000).toFixed(0)} mm apart: touch about 10 cm apart, one each side of the holes.` };
+  let x = mul(v, 1 / L);
+  const h = unit([holes.am[0] - holes.al[0], 0, holes.am[2] - holes.al[2]]);
+  if (dot(x, h) < 0) x = mul(x, -1);
+  const turnDeg = Math.acos(Math.min(1, dot(x, h))) * 180 / Math.PI;
+  if (turnDeg > WALL.maxTurnDeg) return { ok: false, text: `The wall touches make a line ${turnDeg.toFixed(0)}° from AL–AM: touch the FRONT wall (the one with the holes).` };
+  const n = cross(x, [0, 1, 0]), mid = mul(add(w1, w2), 0.5), out = {}, moveMM = {};   // n level: heights do not matter
+  for (const [id, p] of Object.entries(holes)) {
+    const d = dot(sub(p, mid), n);
+    if (Math.abs(d) > WALL.maxOffM) return { ok: false, text: `The ${HOLE_NAMES[id]} hole is ${(Math.abs(d) * 1000).toFixed(0)} mm off the touched wall: touch the OUTSIDE of the front wall, scope straight at it.` };
+    out[id] = sub(p, mul(n, d)); moveMM[id] = Math.abs(d) * 1000;
+  }
+  const moved = Object.entries(moveMM).map(([id, m]) => `${HOLE_NAMES[id]} ${m.toFixed(1)}`).join(', ');
+  return { ok: true, holes: out, turnDeg, moveMM, text: `Wall touched: the box turned ${turnDeg.toFixed(1)}°; holes moved onto the wall (${moved} mm).` };
+}
+
 /** Room point -> box coordinates [along x, up, along z] from AL (m). */
 export const toBox = (f, p) => { const v = sub(p, f.origin); return [dot(v, f.x), dot(v, f.y), dot(v, f.z)]; };
 /** Box coordinates -> room point. */
@@ -220,9 +248,19 @@ export function tibiaFrame(frameM, frameL) {
   const J = [0, 1, 2].map(i => (frameM.c[i] + frameL.c[i]) / 2);
   return { J, e2: frameM.e2, u: frameM.u, e1: frameM.e1 };
 }
+/** v4.5: the frame the leg holder holds: tib turned about its medial axis e2 by leanDeg (js/kneemath.js shaftLean: the tibial
+ *  shaft's forward lean vs the plateau normal = the posterior slope), so u = up the SHAFT. kneePlacement then hangs the shaft
+ *  plumb at 90° (the front of the tibia along the wall) and lays it parallel to the wall in figure-of-4. */
+export function legFrame(tib, leanDeg = 0) {
+  if (!tib || !leanDeg) return tib;
+  const a = leanDeg * Math.PI / 180, c = Math.cos(a), s = Math.sin(a);
+  // plateau = the knee's own frame: points given in knee mm (portals) are read in it (tibPoint), not in the shaft frame
+  return { ...tib, u: add(mul(tib.u, c), mul(tib.e1, s)), e1: sub(mul(tib.e1, c), mul(tib.u, s)), leanDeg, plateau: tib.plateau || tib };
+}
 /** Scan-frame point of tibia-frame coordinates [medial, proximal, anterior] in mm. */
 export function tibPoint(tib, mm) {
-  return [0, 1, 2].map(i => tib.J[i] + (mm[0] * tib.e2[i] + mm[1] * tib.u[i] + mm[2] * tib.e1[i]) / 1000);
+  const f = tib.plateau || tib;   // v4.5: a legFrame reads knee mm in its plateau frame (the frame the mm are given in)
+  return [0, 1, 2].map(i => f.J[i] + (mm[0] * f.e2[i] + mm[1] * f.u[i] + mm[2] * f.e1[i]) / 1000);
 }
 // ---------- which hole pair carries the knee's AL / AM portals ----------
 // front = AL + AM (front wall: flexion 0–90°, extension, valgus; figure-of-4 when its LOW hole is missing). top = TOP (AL

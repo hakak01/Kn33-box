@@ -167,7 +167,8 @@ export function defaults() {
       overlay: false, method: 'swing',
       // v4.4: the 3 calibration holes are on the front wall: AL, AM, LOW (straight below AL). lowCal = calibrated this way
       // (an older calibration used a TOP hole: it is cleared, calibrate again).
-      cal: { has: false, lowCal: false, date: '', method: '', al: [0, 0, 0], am: [0, 0, 0], low: [0, 0, 0], nFront: [0, 0, -1],
+      // v4.5 wallDeg / wallDate: the last "touch the wall" turned the box this much (the holes moved onto the touched wall)
+      cal: { has: false, lowCal: false, date: '', method: '', al: [0, 0, 0], am: [0, 0, 0], low: [0, 0, 0], nFront: [0, 0, -1], wallDeg: null, wallDate: '',
         // optional holes in BOX coordinates (m from AL: along AL->AM, up, across): lam = LOW-AM, front wall straight below AM
         // (left-knee figure-of-4: AL portal); top + tam = TOP and TOP-AM on the top surface (extension / valgus from above)
         extra: { lam: [0, 0, 0], lamHas: false, top: [0, 0, 0], topHas: false, tam: [0, 0, 0], tamHas: false },
@@ -178,7 +179,8 @@ export function defaults() {
       // step 3 (js/kneepose.js): knee position id (flex90 | ext | valgus | fig4), medial opening in valgus (mm), lateral
       // opening in figure-of-4 (mm), flexion for the valgus position (degrees); level (v24.0) = both condyles sit on the
       // tibia (the scan has the lateral condyle lifted 5–7 mm at 90°; false = as scanned)
-      pose: { id: 'flex90', valgusMM: 4, varusMM: 4, valgusFlexDeg: 25, level: true },
+      // v4.5 fluidMM = the distended knee's gap between patella and trochlea at 0° (less with flexion, none from 60°)
+      pose: { id: 'flex90', valgusMM: 4, varusMM: 4, valgusFlexDeg: 25, level: true, fluidMM: 6 },
       // step 4 (contact, js/boxmode.js): on = the drawn scope / probe stop on the virtual bone + cartilage (and the scope on the
       // menisci); hitMM = pushing this far past the stop on cartilage = a "cartilage hit"; giveMM = how far the probe may
       // press a meniscus in (dent / lift); buzz = resistance buzz while pushing; red = red picture edge on contact.

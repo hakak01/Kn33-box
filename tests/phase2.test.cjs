@@ -72,7 +72,9 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const touch = async p => { await pose(p, [0, -0.2, -1]); await sleep(900); await press('trigger'); await sleep(1500); };
   const calibrate = async pts => {
     await page.evaluate(() => { __app.menu.setTab('box'); __app.settings.box.method = 'touch'; __app.box.startCalibrate(); });
-    for (const p of pts.slice(0, 4)) await touch(p);
+    for (const p of pts.slice(0, 3)) await touch(p);
+    await page.evaluate(() => __app.box.aButton());   // v4.5: A = skip the wall touch
+    await touch(pts[3]);
     await page.evaluate(() => __app.box.setHole('top'));
     for (const p of pts.slice(4)) await touch(p);
     return page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && ['low', 'lam', 'top', 'tam'].every(id => __app.box.frame.holes[id])));

@@ -8,8 +8,8 @@ import { readKnee } from '../tools/parts/kneeglb.mjs';
 import { tendonSection } from '../tools/parts/portalrule.mjs';
 import { scaleFor, setKneeSize, scaleSDF, scaleMotion, scaleArray, KS, MAN_SCALE, SIZES } from '../js/kneescale.js';
 import { buildPoseModel, solvePose, vertexNormals, pickNormals, poseParams, useShaft, shaftDir, useTable } from '../js/posefit.js';
-import { lineWeights, blendLine, apply4, portalWeight, portalNow } from '../js/kneemath.js';
-import { boxFrame, kneePlacement, tibPoint, dist } from '../js/boxmath.js';
+import { lineWeights, blendLine, apply4, portalWeight, portalNow, shaftLean, portalDropMM, FLUID } from '../js/kneemath.js';
+import { boxFrame, kneePlacement, tibPoint, dist, legFrame } from '../js/boxmath.js';
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -87,7 +87,7 @@ function portals(k, r) {
 }
 const q = {}; for (const flex of [0, 45, 90]) q[flex] = portals(k1, R[flex].a);
 const Q90 = portals(k2, R[90].b);
-for (const flex of [0, 45, 90]) {
+for (const flex of [45, 90]) {   // v4.5: in extension the portals lie lower on purpose (section 6)
   const c = q[flex].sec;
   ok(['al', 'am'].every(key => Math.abs(c[key].side - 10) < 2 && c[key].behind > 0.5 && c[key].behind < 3.5),
     `${flex}°: AL ${f1(c.al.side)} mm lateral, ${f1(c.al.behind)} mm behind the tendon · AM ${f1(c.am.side)} mm medial, ${f1(c.am.behind)} mm behind`);
@@ -98,15 +98,52 @@ ok(off < 0.6, `man size, 90°: portals = s × the true ones (within ${off.toFixe
 
 // ---- 5. in a box with AL–AM 45 mm (AM 3 mm lower, as the portals): both portals on their holes at 90°, and the patella,
 // tendon and tibia TOUCH the front wall (depth behind the wall plane, mm; − = a little through it, as under the skin)
-const tib = k1.man.tibia, eye = [0, 1.3, 1], fr = boxFrame([-0.0225, 1, 0], [0.0225, 0.997, 0], [-0.0225, 0.955, 0], eye);
+// v4.5: the leg holder holds the tibial SHAFT (legFrame), so the front of the tibia lies along the wall
+const lean = shaftLean(k1.parts.tibia.pos), lean2 = shaftLean(k2.parts.tibia.pos, s);
+ok(lean > 5 && lean < 9 && Math.abs(lean2 - lean) < 0.05, `tibial shaft leans ${f1(lean)}° forward of the plateau normal (posterior slope; man size ${f1(lean2)}°)`);
+const tib = legFrame(k1.man.tibia, lean), eye = [0, 1.3, 1], fr = boxFrame([-0.0225, 1, 0], [0.0225, 0.997, 0], [-0.0225, 0.955, 0], eye);
 const P90 = q[90], pl = kneePlacement(fr, tib, P90.now, 'front', { flexDeg: 90 });
 ok(pl.errMM.al < 1e-6 && pl.errMM.am < 3 && !pl.warn, `box AL–AM 45 mm, 90°: AL portal exactly on AL, AM ${f1(pl.errMM.am)} mm from AM (no warning)`);
 const ap = v => [0, 1, 2].map(r => pl.R[3 * r] * v[0] + pl.R[3 * r + 1] * v[1] + pl.R[3 * r + 2] * v[2] + pl.t[r]);
 const nn = fr.holes.al.n, depth = p => ((p[0] - fr.holes.al.p[0]) * nn[0] + (p[1] - fr.holes.al.p[1]) * nn[1] + (p[2] - fr.holes.al.p[2]) * nn[2]) * 1000;
 const nearest = (a, M) => { let m = Infinity; for (let i = 0; i < a.length; i += 3) { const v = [a[i], a[i + 1], a[i + 2]]; m = Math.min(m, depth(ap(M ? apply4(M, v) : v))); } return m; };
+// v4.5: shaft plumb, AL portal on its hole: the tibial tubercle comes ~4.5 mm through the wall plane (as the tendon, ~7 mm)
 const dT = nearest(P90.tend), dP = nearest(k1.parts.patella.pos, R[90].a.P), dB = nearest(k1.parts.tibia.pos), dF = nearest(k1.parts.femur.pos, R[90].a.F);
-ok(dT > -8 && dT < 0 && dP > -4 && dP < 3 && dB > -2 && dB < 4 && dF > 5,
+ok(dT > -8 && dT < 0 && dP > -4 && dP < 3 && dB > -6 && dB < 3 && dF > 5,
   `90°: tendon ${f1(dT)}, patella ${f1(dP)}, tibia ${f1(dB)} mm from the wall (touching; − = through it), femur ${f1(dF)} mm behind it`);
+// the tibial shaft (centroids of 2 slices near its cut end) lies along the wall: at 90° and in figure-of-4 (medial side up)
+const tv = k1.parts.tibia.pos; let lo = Infinity; for (let i = 1; i < tv.length; i += 3) lo = Math.min(lo, tv[i]);
+const cen = (a, b) => { const c = [0, 0, 0, 0]; for (let i = 0; i < tv.length; i += 3) { const y = tv[i + 1] - lo; if (y >= a && y <= b) { c[0] += tv[i]; c[1] += tv[i + 1]; c[2] += tv[i + 2]; c[3]++; } } return c.slice(0, 3).map(x => x / c[3]); };
+const sA = cen(0, 0.010), sB = cen(0.015, 0.025);
+const outDeg = P => { const ap2 = v => [0, 1, 2].map(r => P.R[3 * r] * v[0] + P.R[3 * r + 1] * v[1] + P.R[3 * r + 2] * v[2]);
+  const d = ap2(sB.map((x, i) => x - sA[i])); return Math.asin(Math.abs(d[0] * nn[0] + d[1] * nn[1] + d[2] * nn[2]) / Math.hypot(...d)) * 180 / Math.PI; };
+const plOld = kneePlacement(fr, k1.man.tibia, P90.now, 'front', { flexDeg: 90 }), pl4 = kneePlacement(fr, tib, P90.now, 'front', { flexDeg: 90, turn: 1 });
+ok(outDeg(pl) < 0.5 && outDeg(pl4) < 0.5 && outDeg(plOld) > 5,
+  `tibial shaft along the wall: 90° ${f1(outDeg(pl))}°, figure-of-4 ${f1(outDeg(pl4))}° (on the plateau, as v4.4: ${f1(outDeg(plOld))}°)`);
+
+// ---- 6. v4.5 extension, distended knee: the patella floats off the trochlea (FLUID gap), the portals lie lower, at that
+// gap, so the scope from the front wall passes between the patella and the trochlea; at 90° nothing changes
+const inv4 = M => { const t = [M[12], M[13], M[14]];
+  return [M[0], M[4], M[8], 0, M[1], M[5], M[9], 0, M[2], M[6], M[10], 0, -(M[0] * t[0] + M[1] * t[1] + M[2] * t[2]), -(M[4] * t[0] + M[5] * t[1] + M[6] * t[2]), -(M[8] * t[0] + M[9] * t[1] + M[10] * t[2]), 1]; };
+const pcG = (r, M = r.P) => { const Fi = inv4(r.F), pc = k1.parts.patellar_cartilage.pos; let g = Infinity;
+  for (let i = 0; i < pc.length; i += 3) g = Math.min(g, k1.sdf.fields.femur.dist(...apply4(Fi, apply4(M, [pc[i], pc[i + 1], pc[i + 2]])))); return g * 1000; };
+m1.fluidMM = 0; m1.patR = undefined; const e0 = solvePose(m1, poseParams('ext', {}, m1.restFlex));
+delete m1.fluidMM; m1.patR = undefined; const e6 = solvePose(m1, poseParams('ext', {}, m1.restFlex)), f90 = solvePose(m1, poseParams('flex90', { flexDeg: 90 }, m1.restFlex));
+const lifted = pcG(e6) - pcG(e0), mv = Math.hypot(...[12, 13, 14].map(i => e6.P[i] - e0.P[i])) * 1000;
+ok(FLUID.gapMM === 6 && Math.abs(lifted - 6) < 0.5 && Math.abs(e6.tendonErrMM) < 0.05 && f90.liftMM === 0 && Math.abs(pcG(f90) - pcG(R[90].a)) < 0.05,
+  `extension: patella ${f1(lifted)} mm off the trochlea (fluid gap ${FLUID.gapMM} mm; moved ${f1(mv)} mm, tendon length kept); 90°: no lift`);
+const pe = portals(k1, e6), drop = portalDropMM(0), Pe = { al: [...pe.now.al], am: [...pe.now.am] }; Pe.al[2] -= drop; Pe.am[2] -= drop;
+const v44 = portals(k1, e0).now;   // v4.4: no fluid, portals on the tendon rule
+ok(Pe.al[2] < v44.al[2] - 2 && Pe.am[2] < v44.am[2] - 2 && portalDropMM(90) === 0,
+  `extension: portals ${f1(v44.al[2] - Pe.al[2])} / ${f1(v44.am[2] - Pe.am[2])} mm lower than in v4.4 (AL / AM), at the patella–trochlea gap; 90° unchanged`);
+// the scope (4 mm) from each portal into the knee, pitched −15…+15° (+ = toward the front): bone clearance along 35 mm
+const Pi = inv4(e6.P), Fi = inv4(e6.F), F_ = k1.sdf.fields;
+const clr = (pmm, pitch) => { const p0 = pmm.map(x => x / 1000), d = [0, Math.cos(pitch * Math.PI / 180), Math.sin(pitch * Math.PI / 180)]; let c = Infinity;
+  for (let t = 0; t <= 0.035; t += 0.001) { const qq = p0.map((x, i) => x + d[i] * t); c = Math.min(c, F_.femur.dist(...apply4(Fi, qq)), F_.patella.dist(...apply4(Pi, qq))); } return c * 1000; };
+const best = pmm => { let b = { c: -1 }; for (let p = -15; p <= 15; p++) { const c = clr(pmm, p); if (c > b.c) b = { c, p }; } return b; };
+const bAL = best(Pe.al), bAM = best(Pe.am), straight = clr(Pe.al, lean);
+ok(bAL.c > 5 && bAM.c > 5 && straight > 5,
+  `extension: scope passes between patella and trochlea: from AL ${f1(straight)} mm to bone going straight in (best ${f1(bAL.c)} at ${bAL.p}°), from AM ${f1(bAM.c)} mm at ${bAM.p}°`);
 KS.s = 1;
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

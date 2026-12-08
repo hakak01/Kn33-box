@@ -95,7 +95,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   for (let k = 0; k < 2; k++) {   // (the emulator sometimes misses a touch while it is busy: one more try)
     await page.evaluate(() => { __app.settings.box.method = 'touch'; __app.settings.box.side = 'right'; __app.box.startCalibrate(); });
     for (const p of [AL, AM, LOW]) await touch(p);
-    await page.evaluate(() => { __app.box.aButton(); });   // A = skip LOW-AM
+    await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });   // A = skip the wall (v4.5), A = skip LOW-AM
     if (await page.waitForFunction(() => __app.box.frame && __app.box.step === 'idle', null, { timeout: 8000 }).then(() => true).catch(() => false)) break;
     console.log('     box calibration missed a touch:', await page.evaluate(() => `step ${__app.box.step} · ${__app.box.msg}`));
   }
@@ -112,7 +112,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   };
   const f90 = await posAt('flex90', 90);
   ok(f90.err.al < 0.01 && f90.err.am < 3 && !f90.warn, `90°: AL portal on the AL hole, AM ${f90.err.am.toFixed(1)} mm from the AM hole, no warning ("${f90.text}")`);
-  ok(f90.tendon > -8 && f90.tendon < 0 && f90.patella > -4 && f90.patella < 3 && f90.tibia > -2 && f90.tibia < 4,
+  ok(f90.tendon > -8 && f90.tendon < 0 && f90.patella > -4 && f90.patella < 3 && f90.tibia > -6 && f90.tibia < 3,
     `90°: the knee touches the front wall: tendon ${f90.tendon.toFixed(1)}, patella ${f90.patella.toFixed(1)}, tibia ${f90.tibia.toFixed(1)} mm (− = just through it, like skin over the tendon)`);
   await page.evaluate(() => { __app.settings.box.overlay = true; __app.settings.kneeLook = 'solid'; __app.S.changed(); });
   const boxShot = async n => {

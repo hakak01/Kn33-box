@@ -8,6 +8,9 @@ import * as S from './settings.js';
 import { buildPoseModel, solvePose, poseParams, lerpParams, POSE_IDS, POSE_NAMES, ANIM_S } from './posefit.js';   // Kn33-box: the adapter for a knee at rest in extension
 import { KS } from './kneescale.js';
 import { tibiaFrame } from './boxmath.js';
+import { FLUID } from './kneemath.js';
+
+export const FLUID_STEPS = [0, 3, 6, 9, 12];   // v4.5 Position page "PF gap" button (mm, patella off the trochlea at 0°)
 
 const same = (a, b) => !!a && !!b && Math.abs(a.flex - b.flex) < 1e-6 && Math.abs(a.open - b.open) < 1e-6 && Math.abs(a.turn - b.turn) < 1e-6;
 
@@ -56,6 +59,14 @@ export class KneePose {
   setLevel(on) { this.cfg.level = !!on; this.model = null; this.err = ''; this.cur = null; this.anim = null; S.changed(); }
   get level() { return this.cfg.level !== false; }
 
+  /** v4.5 fluid gap (mm): the patella floats this far off the trochlea in extension (js/posefit.js; less with flexion). */
+  get fluidMM() { const g = this.cfg.fluidMM; return Number.isFinite(g) ? g : FLUID.gapMM; }
+  /** Position page button: next fluid gap; the knee is solved again at once. */
+  nextFluid() {
+    const i = FLUID_STEPS.indexOf(this.fluidMM);
+    this.cfg.fluidMM = FLUID_STEPS[(i + 1) % FLUID_STEPS.length]; this.cur = null; this.anim = null; S.changed();
+  }
+
   /** Choose a position by id (POSE_IDS); saved. */
   set(id) { if (POSE_IDS.includes(id)) { this.cfg.id = id; S.changed(); } }
   /** Next position (left thumbstick press). */
@@ -85,6 +96,7 @@ export class KneePose {
     if (!m.level && Math.abs(prm.flex - m.restFlex) < 1e-6 && Math.abs(prm.open) < 1e-6) {   // as scanned: no maths, exact
       this.res = null; this.phi = 0; this.parts.setPose(null); return;
     }
+    m.fluidMM = this.fluidMM; this.parts.knee.fluidMM = m.fluidMM;   // v4.5: patella lift; the portals drop to match
     const r = solvePose(m, prm, { fast, prevPhi: this.phi });
     this.phi = r.phi === undefined ? null : r.phi;
     this.res = r;
