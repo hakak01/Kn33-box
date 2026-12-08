@@ -1,7 +1,7 @@
 // Box mode step 3: knee positions (SPEC.md "Positions"). 90° flexion (as scanned), full extension, valgus at 20–30°
 // flexion (medial opens), figure-of-4 (90° + varus, lateral opens). Where the knee lies in the box is js/boxmode.js kneeT():
 // Kn33-box v4.0: a leg holder (femur level, the tibia tilts with cur.flex: 0° = flat, patella up); figure-of-4 turns the knee
-// about the femur, medial side up (cur.turn, boxmath kneePlacement); TOP + TOP-AM / LOW + AL when those holes are cut. Switched on the "Knee position" page or
+// about the femur, medial side up (cur.turn, boxmath kneePlacement): on LOW + AL (left knee LOW-AM + AM); TOP + TOP-AM when cut. Switched on the "Knee position" page or
 // with the LEFT thumbstick press; each change is animated over ~1 s. The tibia stays; the femur and patella move
 // (maths: js/posemath.js; drawing, stop rule, soft tissue: js/parts.js setPose). Only in box mode with the atlas view.
 import * as S from './settings.js';

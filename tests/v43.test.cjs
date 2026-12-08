@@ -90,12 +90,12 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await page.evaluate(t => { __app.menu.setTab('box'); __inst('right', 'scope', t, [0, -0.2, -1]); }, p); await sleep(900); await press('trigger'); await sleep(1500);
   };
 
-  // ---- 2. box cut for this knee: AL–AM 45 mm, AM 3 mm lower; TOP on the lid (inside)
-  const AL = [-0.0225, 1.2, -0.5], AM = [0.0225, 1.197, -0.5], TOP = [-0.0225, 1.3, -0.56];
+  // ---- 2. box cut for this knee: AL–AM 45 mm, AM 3 mm lower; v4.4: LOW 45 mm straight below AL
+  const AL = [-0.0225, 1.2, -0.5], AM = [0.0225, 1.197, -0.5], LOW = [-0.0225, 1.155, -0.5];
   for (let k = 0; k < 2; k++) {   // (the emulator sometimes misses a touch while it is busy: one more try)
     await page.evaluate(() => { __app.settings.box.method = 'touch'; __app.settings.box.side = 'right'; __app.box.startCalibrate(); });
-    for (const p of [AL, AM, TOP]) await touch(p);
-    await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });
+    for (const p of [AL, AM, LOW]) await touch(p);
+    await page.evaluate(() => { __app.box.aButton(); });   // A = skip LOW-AM
     if (await page.waitForFunction(() => __app.box.frame && __app.box.step === 'idle', null, { timeout: 8000 }).then(() => true).catch(() => false)) break;
     console.log('     box calibration missed a touch:', await page.evaluate(() => `step ${__app.box.step} · ${__app.box.msg}`));
   }

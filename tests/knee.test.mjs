@@ -26,16 +26,16 @@ const mm = v => v.map(x => x / 1000), clear = q => Math.min(...['femur', 'tibia'
 ok(clear(P.al) > 2 && clear(P.am) > 2, `portals outside bone, cartilage and menisci (AL ${clear(P.al).toFixed(1)} mm, AM ${clear(P.am).toFixed(1)} mm clear)`);
 ok(man.sdf.meanErrMM < 0.05 && man.sdf.sideRightPct > 99, `SDF error ${man.sdf.meanErrMM} mm, side right ${man.sdf.sideRightPct} %`);
 
-// ---- right knee box (AL on the user's left; user at z = +1 looking to -z) and left knee box (AL on the right)
+// ---- right knee box (AL on the user's left; user at z = +1 looking to -z; LOW below AL) and left knee box (AL on the right)
 const tib = man.tibia, sp = n.alAmMM / 1000, eye = [0, 1.3, 1];
-const fR = boxFrame([-sp / 2, 1, 0], [sp / 2, 1, 0], [0, 1.08, -0.06], eye);
-const fL = boxFrame([sp / 2, 1, 0], [-sp / 2, 1, 0], [0, 1.08, -0.06], eye);
+const fR = boxFrame([-sp / 2, 1, 0], [sp / 2, 1, 0], [-sp / 2, 1 - sp, 0], eye);
+const fL = boxFrame([sp / 2, 1, 0], [-sp / 2, 1, 0], [sp / 2, 1 - sp, 0], eye);
 const pR = kneePlacement(fR, tib, P);
-ok(pR.handedOK && det3(pR.R) > 0.999, 'right knee in a right box: placed, det +1');
-const wrong = kneePlacement(fR, tib, P, 'front', { side: 'left' });
-ok(!wrong.handedOK && /left knee/.test(wrong.text), 'left knee in a right box: wrong-sides warning');
+ok(!pR.swap && det3(pR.R) > 0.999, 'right knee in a right box: placed, det +1');
+const both = kneePlacement(fR, tib, P, 'front', { side: 'left' });   // v4.4: one box for both knees
+ok(both.swap && !both.warn && both.ids.al === 'am' && Math.abs(det3(both.R) + 1) < 1e-9, 'left knee in a right box (v4.4): AL portal on the AM hole, det −1');
 const pL = kneePlacement(fL, tib, P, 'front', { side: 'left' });
-ok(pL.handedOK && !pL.warn && Math.abs(det3(pL.R) + 1) < 1e-9, 'left knee in a left box: placed, det −1 (mirror)');
+ok(!pL.swap && !pL.warn && Math.abs(det3(pL.R) + 1) < 1e-9, 'left knee in a left box: placed, det −1 (mirror)');
 const ap = (p, v) => [0, 1, 2].map(r => p.R[3 * r] * v[0] + p.R[3 * r + 1] * v[1] + p.R[3 * r + 2] * v[2] + p.t[r]);
 const dir = (p, v) => [0, 1, 2].map(r => p.R[3 * r] * v[0] + p.R[3 * r + 1] * v[1] + p.R[3 * r + 2] * v[2]);
 const al = ap(pL, tibPoint(tib, P.al)), am = ap(pL, tibPoint(tib, P.am));
@@ -47,7 +47,7 @@ const q = toKnee(pL, al);
 ok(dist(q, tibPoint(tib, P.al)) < 1e-9, 'toKnee undoes the mirrored placement');
 
 // ---- v4.0: the user's box (AL–AM 67 mm): AL exact, the AM miss told with the knee's own spacing
-const f67 = boxFrame([0.067, 1, 0], [0, 1, 0], [0.03, 1.08, -0.06], eye), p67 = kneePlacement(f67, tib, P, 'front', { side: 'left' });
+const f67 = boxFrame([0.067, 1, 0], [0, 1, 0], [0.067, 1 - sp, 0], eye), p67 = kneePlacement(f67, tib, P, 'front', { side: 'left' });
 ok(p67.errMM.al < 1e-6 && p67.errMM.am > 15 && p67.warn && /Cut a new AM hole 45 mm from AL/.test(p67.text), `67 mm box: AL 0.0 mm, AM ${p67.errMM.am.toFixed(1)} mm, "Cut a new AM hole 45 mm from AL"`);
 
 // ---- v4.0 leg holder (user at +z looking to −z): 90° hangs, 0° lies flat (patella up, foot toward you), femur level into the box
@@ -59,13 +59,12 @@ for (const [p, side, medX] of [[pR, 'right', 1], [pL, 'left', -1]]) {
     `${side} extension: flat on its back, patella UP, foot toward you, medial unchanged, AL on its hole`);
   const h = kneePlacement(f, tib, P, 'front', { side, flexDeg: 45 }), A = dir(h, tib.e1);
   ok(Math.abs(A[1] - Math.SQRT1_2) < 1e-6 && Math.abs(A[2] - Math.SQRT1_2) < 1e-6, `${side} 45°: patella half way (up and toward you)`);
-  const g = kneePlacement(f, tib, P, 'front', { side, flexDeg: 90, turn: 1 });
+  const g = kneePlacement(f, tib, P, 'front', { side, flexDeg: 90, turn: 1 });   // (as if LOW were not in its place)
   ok(dir(g, tib.e2)[1] > 0.99 && dir(g, tib.e1)[2] > 0.99 && g.turned && g.warn && /LOW/.test(g.text),
     `${side} figure-of-4 without LOW: MEDIAL side UP, front toward you, hint to cut LOW`);
   ok(Math.abs(det3(g.R) - (side === 'left' ? -1 : 1)) < 1e-9 && Math.abs(det3(e.R) - (side === 'left' ? -1 : 1)) < 1e-9, `${side}: still ${side === 'left' ? 'mirrored' : 'not mirrored'} after the turns`);
-  // figure-of-4 on a LOW hole straight below AL: AL portal in LOW, AM portal on the AL hole, medial up
-  const fx = boxFrame(f.holes.al.p, f.holes.am.p, f.holes.top.p, eye, { low: [0, -sp, 0] });
-  const lo = kneePlacement(fx, tib, P, 'low', { side, flexDeg: 90, turn: 1 });
+  // figure-of-4 on the LOW hole straight below AL: AL portal in LOW, AM portal on the AL hole, medial up
+  const lo = kneePlacement(f, tib, P, 'low', { side, flexDeg: 90, turn: 1 });
   ok(lo.errMM.al < 1e-6 && lo.errMM.am < 5 && !lo.warn && dir(lo, tib.e2)[1] > 0.99, `${side} figure-of-4 on LOW + AL: medial up, AM portal ${lo.errMM.am.toFixed(1)} mm from the AL hole`);
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

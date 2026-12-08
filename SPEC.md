@@ -8,10 +8,11 @@ oks003 (left knee, female, 25 y, young and healthy), TRUE shape: no fit, no warp
 ## Fixed setup (all phases)
 - Meta Quest 3, Quest Browser, WebXR immersive-ar (passthrough), GitHub Pages. Scope rod on the RIGHT controller, probe on
   the LEFT (v4.0: Probe page "Probe hand" swaps them; each controller keeps its own rod calibration).
-- Box (as in Kn33-arthos): front wall with AL (high, near the top edge) and AM holes; TOP hole on the top surface near the
-  front edge; optional LOW (front wall, straight below AL) and TOP-AM (top, beside TOP). Holes covered with slit rubber.
-- Cut AL and AM **45 mm apart** (true size; average man: 50 mm); AM may sit ~3 mm lower than AL. For a RIGHT knee, AL is on the
-  LEFT as seen from the front; for a LEFT knee AL is on the RIGHT.
+- Box (v4.4): front wall with AL (high, near the top edge), AM, and LOW (straight below AL); optional LOW-AM (straight below
+  AM) and TOP + TOP-AM (top surface). Holes covered with slit rubber. Names are for a RIGHT knee seen from the front.
+- Cut AL and AM **45 mm apart** (true size; average man: 50 mm); AM may sit ~3 mm lower than AL; LOW 45 mm straight below AL,
+  LOW-AM 45 mm straight below AM (a square). AL is on the LEFT as seen from the front. One box serves both knees: a LEFT knee
+  uses the holes mirrored (AL portal in AM, AM portal in AL; figure-of-4 on LOW-AM + AM).
 
 ## Knee (tools/parts/trueknee.mjs) — BUILT session 1
 - Source: oks003 MRC_*_LVTIT surfaces (the files of the official Open Knee(s) model, Geometry/Connectivity.xml; medial
@@ -34,7 +35,7 @@ oks003 (left knee, female, 25 y, young and healthy), TRUE shape: no fit, no warp
 ### Phase 1 — knee + headset skeleton + calibrations + fulcrum lock: BUILT (v1.0)
 - Knee files (above). Headset: Enter/Exit MR, panel (Rod / Box / Knee pages), smoothing + tracking guard (track.js).
 - Rod calibration (calibration.js: tip pivot, rod direction, wander test). Box calibration (boxmode.js: swing or touch;
-  AL, AM, TOP, optional LOW, TOP-AM; Quest anchor; re-touch checks ≤ 2 mm). Fulcrum lock (rod forced through its hole,
+  v4.4: AL, AM, LOW, optional LOW-AM; TOP + TOP-AM from the Box page; Quest anchor; re-touch checks ≤ 2 mm). Fulcrum lock (rod forced through its hole,
   depth readout, leaves at < 3 mm).
 - The knee sits in the box at its MRI pose (tibia vertical, front toward the user), portal points on AL / AM
   (boxmath kneePlacement, site 'front'). Left knee: kneemath mirrorPlace. Knee page: side, look (solid / see-through /
@@ -49,7 +50,7 @@ oks003 (left knee, female, 25 y, young and healthy), TRUE shape: no fit, no warp
   posterior condyles, circles 20.7 / 19.4 mm, fit 0.3 mm), real femoral shaft axis (useShaft), level OFF (MRI contact
   kept). 90° = flexion 89°; valgus 25° medial opens 4 mm; figure-of-4 lateral opens 4 mm; extension = MRI pose.
   ACL / PCL / tendon: straight blend along the band (kneemath lineWeights / blendLine). Left-knee mirror on TOP / LOW =
-  exact mirror image of the right knee (emulator test).
+  exact mirror image of the right knee (emulator test; v4.4: in the same box, on TOP-AM / LOW-AM).
 
 ### Phase 2b — knee motion from oks003's own robot data: BUILT (v2.1)
 - Data (user upload, login file joint_mechanics-oks003.zip): TibiofemoralJoint run 003 optimized passive flexion 0–90°
@@ -136,12 +137,26 @@ controllers, knee not at the wall):
   controller to the stopped tip (rod.lenM, probe.baseL = true geometry); xray() faint copies without depth test.
 - targets.mjs uses the posed portals; tour STOPS + DRILL re-made (drill 1 = lateral tibial plateau, 5 = LM anterior horn).
 - Tests: size.test.mjs (rewritten), v43.test.cjs (was v42: true size, wall touch, rods on controllers, size button).
-Next: headset test of v4.3 (PROGRESS.md list); probe calibration, drill, tour on the headset.
+v4.4 BUILT (user: calibrate on LOW instead of TOP; a 2nd LOW below AM for the left knee's figure-of-4):
+- "Calibrate box" = AL, AM, LOW (required, front wall), then LOW-AM (optional, A = skip). TOP + TOP-AM optional, Box page
+  "Add TOP+TOP-AM" (TOP then TOP-AM). Optional holes in box coordinates (cal.extra lam / top / tam). Check AL / AM / LOW.
+- Inside of the box (boxFrame inBy): the mean rod direction at AL, AM, LOW while calibrating, else away from the head.
+- Saved room points al, am, low (+ anchor rel.low); cal.lowCal marks them. An older (TOP) calibration is cleared on load.
+- One box for both knees (boxmath swapOf: the knee's lateral side on the AM hole's side): SITES_SWAP = front AM + AL,
+  top TOP-AM + TOP, low LOW-AM + AM. lowOK / siteFor take swap. handedOK and the "wrong sides" warning are gone.
+- Box page distances in mm: AL–AM, AL–LOW, AM–LOW-AM, TOP–TOP-AM (warn > 10 mm off AL–AM), and LOW / LOW-AM more than
+  10 mm off the line straight below AL / AM.
+- Fix (posefit patellaFor, old bug, now and then by frame timing): the patella could settle on a 2nd solution (radial shift
+  ~−80 mm through the femur, or turn ~80° too far = flipped) and stay there, putting the portals ~4 cm off (AM 8–10 mm off
+  its hole in the tests). Now: shift = first root met coming in from outside (step out, step in ≤ 5 mm, regula falsi);
+  turn = the root nearest 0.7 × flexion (the last frame's turn only within 20° of that). +0.3 ms per solve.
+- Tests: box (frame, swap, sites, old-settings clear), knee, size, motion (+2 patella), phase1–3, v4, v43 updated.
+Next: headset test of v4.4 (PROGRESS.md list); probe calibration, drill, tour on the headset.
 ### Later — meniscal tears, ACL cases
 
 ## Box mode reference (from Kn33-arthos SPEC "Box mode", unchanged)
 - Box frame: origin = AL; x = AL->AM flattened to horizontal; y = up; z = x × y. Front holes' inward direction = horizontal,
-  away from the user; TOP = down. Calibration saved in localStorage; Quest anchor at AL brings the box back next session.
+  away from the user (v4.4: from the rod direction while calibrating); TOP = down. Calibration saved in localStorage; Quest anchor at AL brings the box back next session.
 - Swing method (default): scope through the hole, trigger, swing the handle 3 s; hole = point closest to all rod lines
   (swing ≥ 5°, lines meet ≤ 2 mm). Touch method: tip on the hole centre, trigger.
 - Fulcrum: in a hole when the rod passes within 1 cm of it and the tip is 8 mm past the wall; leaves at depth < 3 mm.

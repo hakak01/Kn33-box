@@ -50,17 +50,18 @@ export function createMenu(a) {
   const bv = () => box.view();
   const boxPage = [
     T(20, 84, 560, 40, () => bv().title, { size: 30, weight: 700, color: '#ffffff' }),
-    T(20, 128, 560, 150, () => bv().msg, { size: 22, wrap: true, color: '#ffe08a' }),
-    T(20, 280, 560, 56, () => bv().dist, { size: 21, wrap: true, color: () => (bv().warn ? COLORS.bad : COLORS.text) }),
+    T(20, 128, 560, 128, () => bv().msg, { size: 22, wrap: true, color: '#ffe08a' }),
+    T(20, 258, 560, 78, () => bv().dist, { size: 20, wrap: true, lineHeight: 25, color: () => (bv().warn ? COLORS.bad : COLORS.text) }),
     T(20, 338, 560, 30, () => bv().saved, { size: 19, color: '#8fb0b8' }),
     T(20, 366, 560, 30, () => bv().results, { size: 19, color: '#8fb0b8' }),
     B(20, 404, 275, 56, () => (box.step === 'idle' ? 'Calibrate box' : 'Cancel (A)'), () => (box.step === 'idle' ? box.startCalibrate() : box.cancel())),
     B(305, 404, 275, 56, 'Use saved box', () => box.useSaved(), { disabled: () => !box.saved.has }),
     B(20, 468, 275, 50, () => `Method: ${box.method === 'swing' ? 'SWING' : 'TOUCH'}`, () => box.toggleMethod()),
     B(305, 468, 275, 50, () => `Overlay: ${S.settings.box.overlay ? 'ON' : 'off'}`, () => { S.settings.box.overlay = !S.settings.box.overlay; S.changed(); }),
-    ...['al', 'am', 'top'].map((id, i) => B(20 + i * 190, 526, 180, 50, `Check ${id.toUpperCase()}`, () => box.retouch(id), { disabled: () => !box.frame })),
-    B(20, 584, 180, 50, 'Add LOW', () => box.setHole('low'), { disabled: () => !box.frame }),
-    B(210, 584, 180, 50, 'Add TOP-AM', () => box.setHole('tam'), { disabled: () => !box.frame }),
+    ...['al', 'am', 'low'].map((id, i) => B(20 + i * 190, 526, 180, 50, `Check ${id.toUpperCase()}`, () => box.retouch(id), { disabled: () => !box.frame })),
+    // v4.4 optional holes: LOW-AM (below AM: left-knee figure-of-4), TOP then TOP-AM (extension / valgus from above)
+    B(20, 584, 180, 50, 'Add LOW-AM', () => box.setHole('lam'), { disabled: () => !box.frame, size: 21 }),
+    B(210, 584, 180, 50, 'Add TOP+TOP-AM', () => box.setHole('top'), { disabled: () => !box.frame, size: 19 }),
     B(400, 584, 180, 50, 'Forget extra', () => box.forgetExtras(), { disabled: () => !box.frame }),
     T(20, 646, 560, 110, () => bv().knee, { size: 21, wrap: true, color: () => (bv().kneeWarn ? COLORS.bad : COLORS.good) }),
     T(20, 760, 560, 30, () => box.depthLine('scope'), { size: 21 }),
@@ -145,7 +146,7 @@ export function createMenu(a) {
     T(20, 376, 560, 60, () => a.kneePose.text(), { size: 20, wrap: true, color: COLORS.good }),
     T(20, 438, 560, 64, () => motionText(), { size: 18, wrap: true, color: COLORS.info, lineHeight: 24 }),
     T(20, 506, 560, 180, () => a.box.placeText() || 'Calibrate the box first (Box page).', { size: 20, wrap: true }),
-    T(20, 692, 560, 92, () => `Motion = this knee's own robot data (Open Knee(s) oks003). Holes: AL + AM for all (0° = flat, patella up); with TOP-AM cut, extension + valgus use TOP + TOP-AM; figure-of-4 (medial side up) uses LOW + AL when LOW is ${KS.alAmMM.toFixed(0)} mm below AL.`,
+    T(20, 692, 560, 92, () => `Motion = this knee's own robot data (Open Knee(s) oks003). Holes: AL + AM for all (0° = flat, patella up; left knee: AL portal in AM); figure-of-4 (medial side up): right knee LOW + AL, left knee LOW-AM + AM (${KS.alAmMM.toFixed(0)} mm straight below); with TOP + TOP-AM cut, extension + valgus use them.`,
       { size: 17, wrap: true, color: '#8fb0b8', lineHeight: 22 }),
     T(20, 792, 560, 30, () => a.tipText(), { size: 21, color: COLORS.info }),
   ];

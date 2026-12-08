@@ -67,15 +67,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await page.evaluate(([b, h]) => __dev.controllers[h].updateButtonValue(b, 1), [btn, hand]); await sleep(150);
     await page.evaluate(([b, h]) => __dev.controllers[h].updateButtonValue(b, 0), [btn, hand]); await sleep(150);
   };
-  /** Touch-calibrate all 5 holes (AL, AM, TOP, LOW, TOP-AM). User at z = 0 looking to -z: front wall at z = -0.5. */
+  /** v4.4: touch-calibrate all 6 holes: "Calibrate box" = AL, AM, LOW, LOW-AM; then "Add TOP+TOP-AM" = TOP, TOP-AM.
+   *  User at z = 0 looking to -z: front wall at z = -0.5. */
+  const touch = async p => { await pose(p, [0, -0.2, -1]); await sleep(900); await press('trigger'); await sleep(1500); };
   const calibrate = async pts => {
     await page.evaluate(() => { __app.menu.setTab('box'); __app.settings.box.method = 'touch'; __app.box.startCalibrate(); });
-    for (const p of pts) { await pose(p, [0, -0.2, -1]); await sleep(900); await press('trigger'); await sleep(1500); }
-    return page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && __app.box.frame.holes.low && __app.box.frame.holes.tam));
+    for (const p of pts.slice(0, 4)) await touch(p);
+    await page.evaluate(() => __app.box.setHole('top'));
+    for (const p of pts.slice(4)) await touch(p);
+    return page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && ['low', 'lam', 'top', 'tam'].every(id => __app.box.frame.holes[id])));
   };
   const sp = await page.evaluate(() => __app.knee.man.numbers.alAmMM * __app.knee.man.scale / 1000);   // v4.2: at the knee size   // holes spaced like the knee portals
-  const boxR = [[-sp / 2, 1.2, -0.5], [sp / 2, 1.2, -0.5], [-sp / 2, 1.3, -0.56], [-sp / 2, 1.2 - sp, -0.5], [sp / 2, 1.3, -0.56]];
-  ok(await calibrate(boxR), 'box calibrated with all 5 holes (AL, AM, TOP, LOW, TOP-AM)');
+  const boxR = [[-sp / 2, 1.2, -0.5], [sp / 2, 1.2, -0.5], [-sp / 2, 1.2 - sp, -0.5], [sp / 2, 1.2 - sp, -0.5], [-sp / 2, 1.3, -0.56], [sp / 2, 1.3, -0.56]];
+  ok(await calibrate(boxR), 'box calibrated with all 6 holes (AL, AM, LOW, LOW-AM; TOP, TOP-AM)');
   await page.waitForFunction(() => __app.kneePose.model && !__app.kneePose.moving(), null, { timeout: 10000 });
 
   // ---- 90° flexion (default): femur shaft goes into the box
@@ -161,7 +165,7 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await page.evaluate(i => __app.kneePose.set(i), id); await sleep(1500);
     return page.evaluate(() => { const T = __app.THREE, k = __app.knee, p = __app.box.kneeT(), R = p.R;
       const d = new T.Vector3(0, 1, 0).transformDirection(k.femMat).transformDirection(k.group.matrix);
-      return { text: __app.kneePose.text(), site: p.site, ok: p.handedOK && !p.warn, err: p.errMM, posed: k.posed, femur: d.toArray(),
+      return { text: __app.kneePose.text(), site: p.site, ok: !p.warn, ids: p.ids, err: p.errMM, posed: k.posed, femur: d.toArray(),
         R, front: [R[2], R[5], R[8]], med: [R[0], R[3], R[6]], up: [R[1], R[4], R[7]], det: k.group.matrix.determinant(), place: __app.box.placeText() }; });
   };
   const ext = await posAt('ext');
@@ -170,16 +174,15 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const vl = await posAt('valgus');
   ok(vl.site === 'top' && /medial side open ([2-4]\.\d)/.test(vl.text), `valgus stress: "${vl.text}"`);
   const f4 = await posAt('fig4');
-  ok(f4.site === 'low' && f4.ok && /lateral side open ([2-5]\.\d)/.test(f4.text) && f4.med[1] > 0.95, `figure-of-4 on LOW + AL, lateral side down: "${f4.text}"`);
+  ok(f4.site === 'low' && f4.ids.al === 'low' && f4.ok && /lateral side open ([2-5]\.\d)/.test(f4.text) && f4.med[1] > 0.95, `figure-of-4 on LOW + AL, lateral side down: "${f4.text}"`);
   await page.evaluate(() => __app.menu.setTab('pose'));
   if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'mr-fig4.png') });
   await press('thumbstick', 'left'); await sleep(1500);   // left stick press: next position (figure-of-4 -> 90°)
   ok(await page.evaluate(() => __app.settings.box.pose.id === 'flex90' && __app.box.kneeT().site === 'front'), 'left stick press: next position (back to 90° on AL + AM)');
 
-  // ---- LEFT knee in a mirrored box: the mirror on the TOP and LOW sites
+  // ---- v4.4 LEFT knee in the SAME box (holes named for a right knee): AL portal on AM, figure-of-4 on LOW-AM + AM, extension
+  //      on TOP-AM + TOP. The box is symmetric, so each position is the mirror image of the right knee's.
   await page.evaluate(() => { __app.settings.box.side = 'left'; __app.S.changed(); });
-  const boxL = boxR.map(p => [-p[0], p[1], p[2]]);
-  ok(await calibrate(boxL), 'left box calibrated (AL on the right, all 5 holes)');
   const right = { ext, fig4: f4 }, left = {};
   for (const id of ['ext', 'fig4', 'flex90']) left[id] = await posAt(id);
   for (const id of ['ext', 'fig4']) {
@@ -188,10 +191,13 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     // the left knee in the mirrored box = the mirror image (room x -> -x) of the right knee in its box: row 0 of R flips
     ok(L.R.every((x, i) => Math.abs(x - (i < 3 ? -1 : 1) * R.R[i]) < 0.03), `left ${id}: the mirror image of the right knee (medial ${L.med.map(x => x.toFixed(2))}, thigh ${L.up.map(x => x.toFixed(2))})`);
   }
+  ok(left.fig4.site === 'low' && left.fig4.ids.al === 'lam' && left.fig4.ids.am === 'am' && left.ext.ids.al === 'tam' && left.flex90.ids.al === 'am',
+    'left knee: AL portal on AM (90°), LOW-AM (figure-of-4), TOP-AM (extension)');
   ok(left.flex90.site === 'front' && left.flex90.det < 0 && left.flex90.femur[2] < -0.95, 'left 90°: femur into the box');
-  await pose(boxL[0].map((x, i) => x + [-0.42, -0.02, -0.9][i] / an * 0.035), [-0.42, -0.02, -0.9]); await sleep(1500);
+  await pose([0, 1.2, 0], [0, 0, -1]); await sleep(800);   // out of AL first (the same box: nothing pulled it out)
+  await pose(boxR[1].map((x, i) => x + [-0.42, -0.02, -0.9][i] / an * 0.035), [-0.42, -0.02, -0.9]); await sleep(1500);
   const lv = await page.evaluate(() => { const b = __app.scope.snapshot(64); let s = 0; for (let i = 0; i < b.length; i += 4) s += b[i] + b[i + 1] + b[i + 2]; return { id: __app.box.cur.scope.id, mean: s / (b.length * 0.75) }; });
-  ok(lv.id === 'al' && lv.mean > 10, `left knee: scope in AL sees the knee (mean ${lv.mean.toFixed(0)})`);
+  ok(lv.id === 'am' && lv.mean > 10, `left knee: scope in AM (its AL portal) sees the knee (mean ${lv.mean.toFixed(0)})`);
   await shot('scope-left-90.png');
   await page.evaluate(() => { __app.settings.box.side = 'right'; __app.S.changed(); });
 

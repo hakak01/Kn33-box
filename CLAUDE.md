@@ -22,8 +22,8 @@ Save tokens: read only what you need. Plan + per-phase details: SPEC.md (read on
   APP_VERSION in js/main.js, push (branch + main), then tell the user to /clear.
 
 ## Knee = TRUE shape (no fit, no warp, no reshaping); v4.3: TRUE size (real adult)
-js/kneescale.js KS.s from settings.box.kneeSize: 'true' (default, ×1 = average woman, Mahfouz 2012) | 'man' (×1.12). Old
-'sawbone' / 'box' -> 'true' (settings fixOld). Scales at load: meshes, SDF, motion, soft + cavity, targets, posemath.
+js/kneescale.js KS.s from settings.box.kneeSize: 'true' (default, ×1 = average woman, Mahfouz 2012) | 'man' (×1.12).
+Scales at load: meshes, SDF, motion, soft + cavity, targets, posemath.
 Open Knee(s) oks003 (left, female, 25 y). tools/atlas/fetch.sh: STLs + MRI markers (needs simtk.org). `cd tools/parts &&
 npm install && node trueknee.mjs` -> models/knee/knee.glb (Draco, 139,300 tris, 14 parts), knee_sdf.bin (femur, tibia,
 patella, menisci), manifest.json. tools/motion/oksmotion.py -> models/knee/motion.json (SPEC 2b). Mirrored to a RIGHT knee; frame: origin J = middle of
@@ -41,25 +41,27 @@ medial to the tendon, 2 mm behind its back: AL -17.8/11.5/50, AM 27.1/8.6/47.5 (
   hardDist / menDist / menField, portalsNow.
 - js/kneemotion.js (plain): motion table blend (motionAt, laxityAt, stressedAt).
 - js/kneeparts.js: Kn33-arthos "parts" interface (scope copy, sdf, cartilage BVH, soft tissue, followPoint, inCavity).
-- Probe to joint (v4.2 boxmode _passFront, contact.passFront): passes until the tip is in joint fluid, hook clear.
+- Probe to joint (boxmode _passFront): passes until the tip is in joint fluid, hook clear.
 - v4.3 rods stay on the controllers: contact stop slides the mount back (box.cur[name].back); rod / probe setSlide draw the
   shaft from the controller to the stopped tip (rod.lenM, probe.baseL = true geometry); xray() faint copies, no depth test.
 - Soft tissue: tools/parts/soft.mjs -> models/knee/soft.glb, soft.json, soft_cavity.bin (MRI pose). js/softfollow.js
-  (plain): bends it with tibia / femur / patella weights. tools/parts/targets.mjs: tour stops / drill targets (tourmath
+  bends it with tibia / femur / patella weights. tools/parts/targets.mjs: tour stops / drill targets (tourmath
   STOPS, trimath DRILL; v4.3: portals of each position). js/posefit.js (plain): posemath + solvePose (motion table).
   js/kneemath.js (plain): det3, toKnee, lineWeights, blendLine, portalWeight, portalNow.
 - Copied from Kn33-arthos: see CREDITS.md (posemath edited: inp.scale).
-- Box inside (boxFrame inBy): TOP side, else rod direction at AL/AM, else head.
+- v4.4 box: calibrate AL, AM, LOW (front wall; LOW below AL); optional LOW-AM (below AM), TOP + TOP-AM (box coords).
+  Inside (boxFrame inBy) = rod direction while calibrating, else head. Names for a RIGHT knee; a LEFT knee uses them
+  mirrored (swapOf, SITES_SWAP: AM + AL, fig-4 LOW-AM + AM, top TOP-AM + TOP). Old TOP calibrations cleared (cal.lowCal).
 - kneePlacement: AL portal EXACTLY on its hole (AM misses by the gap; warn > 10 mm). Leg holder: femur level into the
-  box, tibia tilts with flexion (0° = flat, patella up, foot to the user);
-  figure-of-4 = turned about the femur, MEDIAL side up. Holes: AL + AM for all; TOP + TOP-AM for ext / valgus if TOP-AM is
-  cut; LOW + AL for fig-4 if LOW is within 25 mm of (knee AL–AM) straight below AL (lowOK).
+  box, tibia tilts with flexion (0° = flat, patella up, foot to the user); figure-of-4 = turned about the femur, MEDIAL
+  up, on LOW + AL if LOW is within 25 mm of (knee AL–AM) straight below AL (lowOK); ext / valgus on TOP + TOP-AM if cut.
+- posefit patellaFor v4.4: shift = root met from outside; turn = root nearest 0.7 × flexion (no flipped patella).
 
 ## Testing
 - Node: `node tests/<name>.test.mjs` for knee, box, track, sdf, pose, motion, soft, size (+ portal rule, wall touch), and
   `node tests/calibmath.test.mjs "$PWD/js/calibmath.js"`. pose, motion, soft need `npm install` in tools/parts.
 - Browser (IWER emulator): `npm pack three@0.176.0 iwer@2.8.0 three-mesh-bvh@0.9.1` into `<dir>/pkgs/<name>-<version>/package`,
   `python3 -m http.server 8123`, `node tests/phase1.test.cjs <dir> http://localhost:8123/index.html [shots dir]`; same for
-  phase2, phase3 (~4 min), v4 (67 mm box, hand swap, hook), v43 (true size, knee touches the wall, rods stay on the
-  controllers, probe to joint, size button). Env KNEE_SIZE (default 'true'). Run browser tests ONE AT A TIME.
+  phase2, phase3 (~4 min), v4 (67 mm box, left knee + LOW-AM, hand swap, hook), v43 (true size, wall touch, rods on the
+  controllers, probe to joint). Env KNEE_SIZE (default 'true'). Run browser tests ONE AT A TIME.
   Playwright routes jsDelivr to the packs (the container cannot reach jsDelivr).

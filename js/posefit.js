@@ -34,6 +34,7 @@ export function poseParams(id, cfg, restFlex, table = TABLE) {
  *  posemath's 300 points missed the deepest spot by ~0.5 mm on this patella. */
 export function buildPoseModel(inp) {
   const m = buildBase(inp);
+  m.u = inp.scale || 1;                      // knee size (js/kneescale.js): the patella search steps grow with it
   if (m.pat && inp.patCartV && inp.patCartV.length) {
     const V = inp.patCartV, PSd = [];
     for (let i = 0; i < V.length; i += 6) PSd.push([V[i], V[i + 1], V[i + 2]]);
@@ -42,6 +43,7 @@ export function buildPoseModel(inp) {
   return m;
 }
 
+const PHI_NEAR = 20 * DEG;   // v4.4: the last frame's patella turn is a start only within 20° of the expected turn
 /** Patella pose for femur pose F (posemath's step 3, copied: its helpers are private there). guess = start turn (rad). */
 function patellaFor(m, F, guess) {
   const { T, P0, Lt, rho } = m.pat;
@@ -62,21 +64,38 @@ function patellaFor(m, F, guess) {
     }
     return best;
   };
-  // radial shift r so the patella sits on the trochlea with the MRI's gap (secant; the tendon turn is solved inside). Kn33-box:
-  // starts from the last shift (m.patR) and halves a step that leaves the tendon without a solution (posemath gave up there).
+  // radial shift r so the patella sits on the trochlea with the MRI's gap (the tendon turn is solved inside). v4.4: G(r) has
+  // TWO roots: the right one (patella on the trochlea) and one ~8 cm further in, where the patella has passed through the
+  // femur. posemath's secant (from the last shift) could jump to that one and stay there (patella 8 cm off, portals 4 cm off,
+  // now and then, by frame timing). So: start from the last shift, step OUT until the patella is clear (G > 0), step IN
+  // (≤ 5 mm a step) to the first sign change, then regula falsi inside that bracket: always the root met from outside.
   const G = r => { const ph = rootPhi(r); return { ph, g: ph === null ? NaN : gap(ph, r) - g0 }; };
-  let r0 = Number.isFinite(m.patR) ? m.patR : 0, A = G(r0);
-  if (A.ph === null && r0 !== 0) { r0 = 0; A = G(0); }
-  let phi = A.ph === null ? guess : A.ph, r = r0;
-  if (A.ph !== null && Math.abs(A.g) > 2e-5) {
-    let r1 = r0 - A.g, B = G(r1);
-    for (let it = 0; it < 16; it++) {
-      if (B.ph === null) { r1 = (r0 + r1) / 2; B = G(r1); continue; }   // too far: no tendon solution there, half the step
-      if (Math.abs(B.g) <= 2e-5 || B.g === A.g) break;
-      const r2 = r1 - B.g * (r1 - r0) / (B.g - A.g);
-      r0 = r1; A = B; r1 = r2; B = G(r1);
+  const STEP = 0.005 * (m.u || 1), FAR = 0.05 * (m.u || 1), TOL = 2e-5;
+  let r = Number.isFinite(m.patR) && Math.abs(m.patR) < FAR ? m.patR : 0, A = G(r);
+  if (A.ph === null && r !== 0) { r = 0; A = G(0); }
+  let phi = A.ph === null ? guess : A.ph;
+  if (A.ph !== null && Math.abs(A.g) > TOL) {
+    for (let i = 0; i < 30 && A.g <= 0; i++) { const B = G(r + STEP); if (B.ph === null) break; r += STEP; A = B; }   // out until clear
+    let ro = r, go = A.g, ri = r, B = A;                     // ro: outside (G > 0); ri: going in
+    for (let i = 0; i < 40 && B.ph !== null && B.g > TOL; i++) {
+      let s = Math.min(STEP, Math.max(1.5 * B.g, TOL)), C = G(ri - s);   // a little past the slope-1 guess: brackets fast
+      for (let h = 0; h < 6 && C.ph === null; h++) { s /= 2; C = G(ri - s); }   // no tendon solution there: a smaller step
+      if (C.ph === null) break;
+      if (C.g > 0) { ro = ri - s; go = C.g; }
+      ri -= s; B = C;
     }
-    if (B.ph !== null) { phi = B.ph; r = r1; }
+    if (B.ph !== null && Math.abs(B.g) <= TOL) { r = ri; phi = B.ph; A = B; }
+    else if (B.ph !== null && B.g < 0 && go > 0) {         // bracket [ri, ro]: regula falsi (Illinois)
+      let a = ri, ga = B.g, b = ro, gb = go, side = 0, best = B, rb = ri;
+      for (let it = 0; it < 20; it++) {
+        const c = (a * gb - b * ga) / (gb - ga), C = G(c);
+        if (C.ph === null) break;
+        best = C; rb = c;
+        if (Math.abs(C.g) <= TOL) break;
+        if (C.g < 0) { a = c; ga = C.g; if (side === -1) gb /= 2; side = -1; } else { b = c; gb = C.g; if (side === 1) ga /= 2; side = 1; }
+      }
+      r = rb; phi = best.ph; A = best;
+    } else if (A.ph !== null) phi = A.ph;
   }
   if (A.ph !== null) m.patR = r;
   return { P: mul4(F, rel(phi, r)), phi, phiDeg: phi / DEG, tendonErrMM: f(phi, r) * 1000, patShiftMM: r * 1000 };
@@ -92,7 +111,11 @@ export function solvePose(m, prm, { fast = false, prevPhi = null } = {}) {
   const r = stressedAt(m.motion, prm.flex, prm.open), g = gaps(m.tibDistCart ? { ...m, tibDist: m.tibDistCart } : m, r.F, fast ? m.Sfast : m.S);
   const out = { F: r.F, P: r.F, flexDeg: r.flex, rotDeg: r.rotDeg, laxDeg: r.laxDeg, gapMM: { med: g.med * 1000, lat: g.lat * 1000 },
     openMM: (g.med - g.lat) * 1000, phi: 0, phiDeg: 0, tendonErrMM: 0, patShiftMM: 0 };
-  if (m.pat) Object.assign(out, patellaFor(m, r.F, prevPhi === null ? -PAT_RATIO * m.sgn * (prm.flex - m.restFlex) * DEG : prevPhi));
+  // v4.4: the patella turn = the tendon-length root nearest the EXPECTED turn (PAT_RATIO × flexion). The last frame's turn is
+  // used only while it is near that: from it alone a slow frame (a big flexion step) could land on a 2nd root ~80° further
+  // (patella flipped over) and stay there (portals 4 cm off).
+  const exp = -PAT_RATIO * m.sgn * (prm.flex - m.restFlex) * DEG;
+  if (m.pat) Object.assign(out, patellaFor(m, r.F, prevPhi !== null && Math.abs(prevPhi - exp) < PHI_NEAR ? prevPhi : exp));
   return out;
 }
 

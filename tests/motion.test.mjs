@@ -70,5 +70,24 @@ let worst = Infinity;
 for (let f = 0; f <= 90; f += 15) { const Fm = motionAt(motion, f).F; for (let i = 0; i < P.femur.pos.length; i += 15) worst = Math.min(worst, F.tibia.dist(...apply4(Fm, [P.femur.pos[i], P.femur.pos[i + 1], P.femur.pos[i + 2]]))); }
 ok(worst > -0.0005, `femoral bone vs tibia (with its cartilage) 0–90°: closest ${(worst * 1000).toFixed(2)} mm`);
 ok(Math.abs(slerp([0, 0, 0, 1], [0, 0, 0, 1], 0.3)[3] - 1) < 1e-12, 'slerp of equal quaternions');
+// v4.4: the patella seat has a 2nd (wrong) solution ~8 cm further in (patella through the femur). Started from shifts in
+// the valley between the two (as warm starts from earlier frames could leave it), it must always come back to the trochlea.
+{ const cfg = { valgusMM: 4, varusMM: 4, valgusFlexDeg: 25, stressPct: 100 }, out = [];
+  for (const id of ['ext', 'flex90']) {
+    const prm = poseParams(id, cfg, m.restFlex);
+    m.patR = 0; const ref = solvePose(m, prm).patShiftMM;
+    for (const start of [-0.04, -0.06, -0.075, -0.09]) { m.patR = start; out.push([id, start * 1000, ref, solvePose(m, prm).patShiftMM]); }
+  }
+  // the patella turn: from a flipped start (the last frame's turn on the 2nd tendon root, ~80° off) it comes back
+  const fl = [], dev = [];
+  for (const [id, bad] of [['ext', 84], ['flex90', 161], ['fig4', 164]]) {
+    const prm = poseParams(id, cfg, m.restFlex); m.patR = 0;
+    const ref = solvePose(m, prm).phiDeg, got = solvePose(m, prm, { prevPhi: bad * Math.PI / 180 }).phiDeg;
+    fl.push([id, ref, got]);
+  }
+  for (let f = 0; f <= 90; f += 10) { m.patR = 0; dev.push(solvePose(m, { flex: f, open: 0, turn: 0 }).phiDeg - 0.7 * m.sgn * -(f - m.restFlex)); }
+  ok(fl.every(([, ref, got]) => Math.abs(got - ref) < 0.5) && dev.every(d => Math.abs(d) < 15),
+    `patella turn from a flipped start: ${fl.map(([id, ref, got]) => `${id} ${got.toFixed(1)}° (ref ${ref.toFixed(1)}°)`).join(', ')}; 0–90° within ${Math.max(...dev.map(Math.abs)).toFixed(1)}° of 0.7 × flexion`);
+  ok(out.every(([, , ref, got]) => Math.abs(got - ref) < 0.3 && got > -30), `patella seat from far start shifts: ${out.map(([id, s, ref, got]) => `${id} ${s} -> ${got.toFixed(1)} mm (ref ${ref.toFixed(1)})`).join(', ')}`); }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed');
 process.exit(fails ? 1 : 0);

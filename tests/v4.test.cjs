@@ -1,9 +1,10 @@
 // Browser test (IWER Quest emulator), Kn33-box v4.0 fixes from the first headset test, in a box like the user's:
-// AL–AM 67 mm (wider than this knee's 45 mm portals, v4.3), no TOP-AM hole, a LOW hole far from its place (176 mm from AL).
+// AL–AM 67 mm (wider than this knee's 45 mm portals, v4.3), no TOP / TOP-AM, a LOW hole far from its place (176 mm from AL).
 // 1. AL portal exactly on the AL hole (AM misses by the spacing difference, with a warning that says how far apart to cut).
 // 2. Figure-of-4: MEDIAL side up (not the LOW hole's way), right and left knee.
 // 3. Extension: flat on its back, patella up, foot toward the user (leg holder: femur level into the box); 45° half way.
-// 6. v4.1: the inside of the box comes from the TOP hole (not the head); Exit MR button (press twice) on every panel page.
+// 6. v4.4: the inside of the box comes from the rod direction (AL, AM, LOW all on the front wall); Exit MR button (press
+//    twice) on every panel page. Left knee in the same box: AL portal on AM; figure-of-4 on LOW-AM + AM once LOW-AM is added.
 // 4. Hand swap (Probe page): scope follows the LEFT controller, probe the RIGHT; panel words swap; swap back restores.
 // 5. Probe rotation: probe-hand thumbstick left / right turns the hook; turning the controller about the shaft in a hole too.
 // Run: python3 -m http.server 8123 &  node tests/v4.test.cjs <dir with pkgs/...> http://localhost:8123/index.html [shots dir]
@@ -84,15 +85,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await page.evaluate(t => { __app.menu.setTab('box'); __inst('right', 'scope', t, [0, -0.2, -1]); }, p); await sleep(900); await press('trigger'); await sleep(1500);
   };
 
-  // ---- the user's box: AL left, AM 67 mm to the right (right knee), TOP above, LOW 176 mm from AL (not below it)
-  const AL = [-0.0335, 1.2, -0.5], AM = [0.0335, 1.2, -0.5], TOP = [-0.0335, 1.3, -0.56], LOW = [0.1425, 1.2, -0.5];
-  await page.evaluate(() => { __app.menu.setTab('box'); __app.settings.box.method = 'touch'; __app.settings.box.side = 'right'; __app.box.startCalibrate(); });
-  for (const p of [AL, AM, TOP]) await touch(p);
-  await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });
-  await page.evaluate(() => __app.box.setHole('low')); await touch(LOW);
-  ok(await page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && __app.box.frame.holes.low && !__app.box.frame.holes.tam)),
-    'box like the user\'s: AL–AM 67 mm, TOP, LOW 176 mm from AL, no TOP-AM');
-  ok(await page.evaluate(() => __app.box.frame.inBy === 'top' && __app.box.frame.holes.al.n[2] < -0.99), 'v4.1: the inside of the box found from the TOP hole (not from the head)');
+  // ---- the user's box: AL left, AM 67 mm to the right (right knee), LOW 176 mm from AL (not below it), no LOW-AM / TOP
+  const AL = [-0.0335, 1.2, -0.5], AM = [0.0335, 1.2, -0.5], LOW = [0.1425, 1.2, -0.5];
+  const calBox = async low => {
+    await page.evaluate(() => { __app.menu.setTab('box'); __app.settings.box.method = 'touch'; __app.box.startCalibrate(); });
+    for (const p of [AL, AM, low]) await touch(p);
+    await page.evaluate(() => __app.box.aButton());   // A = skip LOW-AM
+  };
+  await page.evaluate(() => { __app.settings.box.side = 'right'; });
+  await calBox(LOW);
+  ok(await page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && __app.box.frame.holes.low && !__app.box.frame.holes.lam && !__app.box.frame.holes.tam)),
+    'box like the user\'s: AL–AM 67 mm, LOW 176 mm from AL, no LOW-AM / TOP / TOP-AM');
+  ok(await page.evaluate(() => __app.box.frame.inBy === 'rod' && __app.box.frame.holes.al.n[2] < -0.99), 'v4.4: the inside of the box found from the rod direction (not from the head)');
+  ok(await page.evaluate(() => /LOW is 176 mm off the line straight below AL/.test(__app.box.view().dist)), 'Box page warns: LOW not straight below AL');
   await page.waitForFunction(() => __app.kneePose.model && !__app.kneePose.moving(), null, { timeout: 15000 });
 
   const posAt = async (id, flex) => {
@@ -129,23 +134,25 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
   const f4 = await posAt('fig4');
   ok(f4.site === 'front' && f4.medial[1] > 0.99 && f4.patella[2] > 0.99 && f4.err.al < 0.1, `figure-of-4: MEDIAL side UP (${v3(f4.medial)}), front toward you, scope hole AL exact`);
   ok(f4.femur[2] < -0.95, `figure-of-4: femur still into the box (${v3(f4.femur)})`);
-  ok(/medial side up/.test(f4.place) && /cut a LOW hole 4[45] mm straight below AL/.test(f4.place) && /Your LOW hole is 176 mm from AL: add it again/.test(f4.place), `Pos page: "${f4.place}"`);
+  ok(/medial side up/.test(f4.place) && /cut a LOW hole 4[45] mm straight below AL/.test(f4.place) && /Your LOW hole is 176 mm from AL, not straight below it: calibrate the box again/.test(f4.place), `Pos page: "${f4.place}"`);
   await shot('v4-fig4.png'); await boxShot('v4-view-fig4.png');
-  // with a LOW hole where it belongs: scope in LOW, probe in AL, still medial up
-  await page.evaluate(() => __app.box.setHole('low')); await touch([AL[0], AL[1] - 0.045, AL[2]]);
+  // with a LOW hole where it belongs (box calibrated again): scope in LOW, probe in AL, still medial up
+  await calBox([AL[0], AL[1] - 0.045, AL[2]]);
   const f4b = await posAt('fig4');
-  ok(f4b.site === 'low' && f4b.medial[1] > 0.99 && f4b.err.al < 0.1 && f4b.err.am < 5, `figure-of-4 on LOW (45 mm below AL): medial up, AM portal ${f4b.err.am.toFixed(1)} mm from the AL hole`);
-  // left knee in a left box (AL on the right): figure-of-4 medial up, extension patella up
-  await page.evaluate(() => { __app.settings.box.side = 'left'; __app.settings.box.method = 'touch'; __app.S.changed(); __app.box.startCalibrate(); });
-  for (const p of [AM, AL, TOP]) await touch(p);   // mirrored box: AL on the right
-  await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });
+  ok(f4b.site === 'low' && f4b.medial[1] > 0.99 && f4b.err.al < 0.1 && f4b.err.am < 5 && /Scope in LOW, probe in AL/.test(f4b.place),
+    `figure-of-4 on LOW (45 mm below AL): medial up, AM portal ${f4b.err.am.toFixed(1)} mm from the AL hole`);
+  // v4.4 left knee in the SAME box: AL portal on AM; figure-of-4 turns on AM until LOW-AM is added, then lies on LOW-AM + AM
+  await page.evaluate(() => { __app.settings.box.side = 'left'; __app.S.changed(); });
   const L4 = await posAt('fig4'), Le = await posAt('ext'), L9 = await posAt('flex90', 90);
-  ok(L4.det < 0 && L4.medial[1] > 0.99 && L4.err.al < 0.1, `left knee figure-of-4: mirrored, MEDIAL side UP (${v3(L4.medial)})`);
+  ok(L4.det < 0 && L4.medial[1] > 0.99 && L4.err.al < 0.1 && L4.site === 'front' && /cut a LOW-AM hole 4[45] mm straight below AM \(Box page: Add LOW-AM\)/.test(L4.place),
+    `left knee figure-of-4 (no LOW-AM): mirrored, MEDIAL side UP (${v3(L4.medial)}), hint "${L4.place}"`);
   ok(Le.det < 0 && Le.patella[1] > 0.99 && Le.prox[2] < -0.99, 'left knee extension: flat, patella up, foot toward you');
-  ok(L9.det < 0 && L9.medial[0] < -0.99 && L9.femur[2] < -0.95, 'left knee 90°: medial to your left (toward AM), femur into the box');
-  await page.evaluate(() => { __app.settings.box.side = 'right'; __app.S.changed(); __app.box.startCalibrate(); });
-  for (const p of [AL, AM, TOP]) await touch(p);
-  await page.evaluate(() => { __app.box.aButton(); __app.box.aButton(); });
+  ok(L9.det < 0 && L9.medial[0] < -0.99 && L9.femur[2] < -0.95 && /AL portal exactly on the AM hole/.test(L9.text), `left knee 90°: medial to your left, femur into the box: "${L9.text}"`);
+  await page.evaluate(() => __app.box.setHole('lam')); await touch([AM[0], AM[1] - 0.045, AM[2]]);
+  const L4b = await posAt('fig4');
+  ok(L4b.site === 'low' && L4b.det < 0 && L4b.medial[1] > 0.99 && L4b.err.al < 0.1 && L4b.err.am < 5 && /Scope in LOW-AM, probe in AM/.test(L4b.place),
+    `left figure-of-4 on LOW-AM (45 mm below AM): medial up, AM portal ${L4b.err.am.toFixed(1)} mm from the AM hole`);
+  await page.evaluate(() => { __app.settings.box.side = 'right'; __app.S.changed(); });
   await posAt('flex90', 90);
 
   // 4. hand swap

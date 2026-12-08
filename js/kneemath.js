@@ -7,7 +7,6 @@ const add = (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
 const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
 const rot = (R, v) => [R[0] * v[0] + R[1] * v[1] + R[2] * v[2], R[3] * v[0] + R[4] * v[1] + R[5] * v[2], R[6] * v[0] + R[7] * v[1] + R[8] * v[2]];
 const dist = (a, b) => Math.hypot(...sub(a, b));
-const NAMES = { al: 'AL', am: 'AM', top: 'TOP', low: 'LOW', tam: 'TOP-AM' };
 
 /** Row-major 3×3 determinant (+1 = right knee drawn as is, −1 = mirrored left knee). */
 export function det3(R) {

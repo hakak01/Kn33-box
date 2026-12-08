@@ -165,12 +165,14 @@ export function defaults() {
       // 'man' = 1.12× (average adult man, AL–AM 50 mm). The shape is never changed. Old 'sawbone' / 'box' -> 'true'.
       kneeSize: 'true',
       overlay: false, method: 'swing',
-      cal: { has: false, date: '', method: '', al: [0, 0, 0], am: [0, 0, 0], top: [0, 0, 0], nFront: [0, 0, -1],
-        // v25.0: optional holes in BOX coordinates (m from AL: along AL->AM, up, across): low = front wall straight below AL
-        // (figure-of-4: AL portal), tam = TOP-AM on the top surface beside TOP (extension / valgus: AM portal; TOP = AL portal)
-        extra: { low: [0, 0, 0], lowHas: false, tam: [0, 0, 0], tamHas: false },
+      // v4.4: the 3 calibration holes are on the front wall: AL, AM, LOW (straight below AL). lowCal = calibrated this way
+      // (an older calibration used a TOP hole: it is cleared, calibrate again).
+      cal: { has: false, lowCal: false, date: '', method: '', al: [0, 0, 0], am: [0, 0, 0], low: [0, 0, 0], nFront: [0, 0, -1],
+        // optional holes in BOX coordinates (m from AL: along AL->AM, up, across): lam = LOW-AM, front wall straight below AM
+        // (left-knee figure-of-4: AL portal); top + tam = TOP and TOP-AM on the top surface (extension / valgus from above)
+        extra: { lam: [0, 0, 0], lamHas: false, top: [0, 0, 0], topHas: false, tam: [0, 0, 0], tamHas: false },
         // v20.2: Quest anchor at AL (saved across MR sessions); rel = the holes in the anchor frame (m), relHas = rel is valid
-        anchorId: '', relHas: false, rel: { al: [0, 0, 0], am: [0, 0, 0], top: [0, 0, 0], nFront: [0, 0, -1] } }, results: [],
+        anchorId: '', relHas: false, rel: { al: [0, 0, 0], am: [0, 0, 0], low: [0, 0, 0], nFront: [0, 0, -1] } }, results: [],
       // step 2: knee portal points in the tibia frame (mm: medial, proximal, anterior from the joint centre)
       portals: { al: [-24, 12, 32], am: [24, 12, 32] },
       // step 3 (js/kneepose.js): knee position id (flex90 | ext | valgus | fig4), medial opening in valgus (mm), lateral
@@ -226,9 +228,15 @@ export function load() {
   fixOld();
 }
 
-/** v4.3: settings from older versions -> today's (the v4.2 'sawbone' / 'box' knee sizes were too big: true size). */
+/** Settings from older versions -> today's. v4.3: the v4.2 'sawbone' / 'box' knee sizes were too big (true size).
+ *  v4.4: a box calibrated on a TOP hole (no LOW) is cleared: calibrate again on AL, AM, LOW. */
 function fixOld() {
   if (!['true', 'man'].includes(settings.box.kneeSize)) settings.box.kneeSize = 'true';
+  const c = settings.box.cal;
+  if (c.has && !c.lowCal) {
+    c.has = false; c.relHas = false;              // anchorId kept: the next calibration deletes that old Quest anchor
+    for (const id of ['lam', 'top', 'tam']) c.extra[id + 'Has'] = false;
+  }
 }
 
 export function save() {

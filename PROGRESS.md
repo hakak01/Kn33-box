@@ -1,6 +1,28 @@
 # PROGRESS (short; older notes go to docs/archive.md)
 
-## v4.3 (7 Dec 2026): true knee size, portals behind the tendon, rods stay on the controllers
+## v4.4 (8 Dec 2026): box calibrated on AL, AM, LOW; LOW-AM for the left knee; patella fix
+Works (Node tests + headless Quest emulator, all pass; not yet on the headset):
+- Calibrate box = AL, AM, LOW (LOW = straight below AL, 45 mm). No TOP hole needed. The inside of the box comes from the
+  direction the scope goes in. Then LOW-AM (straight below AM): optional, A = skip.
+- One box for both knees. Holes are named for a RIGHT knee. LEFT knee: AL portal in the AM hole, AM portal in the AL hole;
+  figure-of-4 (medial side up) on LOW-AM (AL portal) + AM. Right knee figure-of-4: LOW + AL. No re-calibration when you
+  change the knee side.
+- TOP + TOP-AM still work for extension / valgus from above, but are optional (Box page: Add TOP+TOP-AM).
+- Box page: distances in mm (AL–AM, AL–LOW, AM–LOW-AM); warning if LOW / LOW-AM is > 10 mm off the line below AL / AM.
+- Fixed an old bug: now and then the patella settled flipped or pushed through the femur, and the portals moved ~4 cm
+  (knee not on the holes). Now it always finds the right place.
+- An old saved box (with TOP) is cleared: calibrate again.
+
+Next: headset test of v4.4, then fixes. Still untested on the headset: probe calibration, drill, tour.
+
+Try on the headset:
+1. Cut LOW 45 mm straight below AL, and LOW-AM 45 mm straight below AM (the 4 holes make a square).
+2. Box page: Calibrate box: AL, AM, LOW, then LOW-AM (or A to skip). Check the distances line.
+3. Pos page, right knee: figure-of-4 = scope in LOW, probe in AL.
+4. Knee page: Side = Left (no new calibration): 90° = scope in AM; figure-of-4 = scope in LOW-AM, probe in AM.
+5. Then the v4.3 list below (wall touch, rods stay on the controllers).
+
+## v4.3 (7 Dec 2026, older): true knee size, portals behind the tendon, rods stay on the controllers
 Works (Node tests + headless Quest emulator, all pass; not yet on the headset):
 - Knee size: default "True" = real adult size (the Open Knee(s) knee = average woman: femur 77 mm wide, tibia 71 mm;
   Mahfouz 2012). Choice "Average man" = ×1.12. The 1.85× "Sawbone" size is gone (old setting -> True).
@@ -21,14 +43,3 @@ Try on the headset:
 3. Look at 90°: tendon / patella touch the inside of the front wall; side view: portals just behind the tendon.
 4. Put the rods in the holes and touch bone: the rods must stay on the controllers (faint part inside the knee).
 5. Pos page: Extension, 45°, figure-of-4 still sit right in the box. Then try Drill and Tour.
-
-## v4.2 (7 Dec 2026, older): knee at the wall, Sawbone size, probe reaches the joint
-Works (Node tests + headless Quest emulator, all pass; not yet on the headset):
-- Knee at the wall: the portal points now move with the patellar tendon as the knee bends. At 90° the tendon is ~5 mm and
-  the patella ~12 mm behind the holes (was ~40 mm, the gap in your photos).
-- Knee size: default "Sawbone": the same true shape, drawn 1.85× bigger, so AL–AM = 65 mm like the Kn33-arthos Sawbones
-  knee. Other choices: "Your holes" (AL–AM = your box holes) or "True". Knee page or web page button; it reloads the page.
-- Probe to joint (Scope page, default ON): the probe goes through anything in front of the knee until its tip is in the
-  joint fluid; then it stops on bone, cartilage and menisci as before. Pull it back out of the joint to start again.
-  Test: from AM, 548 of 577 directions reach the joint fluid before touching bone; 4 of 5 drill spots reached.
-- Tests: all Node tests + phase1–3, v4, v42 (new) pass.

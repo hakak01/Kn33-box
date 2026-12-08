@@ -1,28 +1,32 @@
 // Node test: box mode maths (js/boxmath.js). Run: node tests/box.test.mjs
 import fs from 'fs';
-import { boxFrame, fulcrum, inHole, HoleLock, Sampler, distText, dist, segDist, kneePlacement, tibiaFrame, tibPoint, PORTAL_DEFAULT_MM,
+import { boxFrame, fulcrum, inHole, HoleLock, Sampler, distText, dist, segDist, kneePlacement, tibiaFrame, tibPoint, PORTAL_DEFAULT_MM, swapOf, siteFor,
   toAnchor, fromAnchor, dirToAnchor, dirFromAnchor, linePivot, swingGrade, LineSampler, SWING } from '../js/boxmath.js';
 import { defaults } from '../js/settings.js';
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
 const near = (a, b, t = 1e-6) => Math.abs(a - b) < t;
 
-// AL, AM on the front wall (z = -0.5, user at z = +0.5); TOP 5 cm further on the top surface
-const al = [0, 1.0, -0.5], am = [0.05, 0.95, -0.5], top = [0.02, 1.1, -0.55], eye = [0, 1.5, 0.5];
-const f = boxFrame(al, am, top, eye);
+// v4.4: AL, AM, LOW on the front wall (z = -0.5, user at z = +0.5); LOW straight below AL
+const al = [0, 1.0, -0.5], am = [0.05, 0.95, -0.5], low = [0, 0.95, -0.5], eye = [0, 1.5, 0.5];   // AL–LOW 50 mm (AL–AM 71)
+const f = boxFrame(al, am, low, eye);
 ok(near(f.x[1], 0) && near(Math.hypot(...f.x), 1), 'x = AL->AM flattened (horizontal, unit)');
-ok(near(f.holes.al.n[2], -1) && near(f.holes.al.n[1], 0), 'front inward = horizontal, away from the user');
-ok(f.holes.top.n[1] === -1, 'TOP inward = down');
-ok(near(f.alAmM, Math.hypot(0.05, 0.05)), 'AL–AM = 7.1 cm');
-ok(boxFrame(al, am, [0.0, 1.0, -0.5 - 0.07], eye).warn === false, 'AL–TOP within 1 cm of AL–AM: no warning');
-ok(f.warn === true && /WARNING/.test(distText(f)), 'distances differing > 1 cm: warning text');
-// v4.1: the inside = the TOP side, wherever the user stands (v4.0 used the head: user at the END of the box -> knee outside)
-ok(f.inBy === 'top' && boxFrame(al, am, top, [0, 1.5, -1.5]).holes.al.n[2] === -1, 'inside found from TOP, even with the user behind the box');
-ok(boxFrame(al, am, top, [-0.6, 1.5, -0.6]).holes.al.n[2] === -1, 'user at the end of the box, level with its inside (v4.0: knee outside): inward');
-{ const tw = [0.02, 1.1, -0.505];   // TOP on the wall line: the rod direction decides, else the head
-  const fr = boxFrame(al, am, tw, eye, null, [0.1, -0.2, -1]), fe = boxFrame(al, am, tw, [0, 1.5, -1.5]);
-  ok(fr.inBy === 'rod' && fr.holes.al.n[2] === -1 && boxFrame(al, am, tw, eye, null, [0, -0.2, 1]).holes.al.n[2] === 1, 'TOP on the wall line: the rod direction decides');
-  ok(fe.inBy === 'eye' && fe.holes.al.n[2] === 1, 'no TOP / rod hint: away from the user (old rule)'); }
+ok(near(f.holes.al.n[2], -1) && near(f.holes.al.n[1], 0) && f.holes.low.n === f.holes.al.n, 'front inward (AL, AM, LOW) = horizontal, away from the user');
+ok(near(f.alAmM, Math.hypot(0.05, 0.05)), 'AL–AM = 71 mm');
+ok(boxFrame(al, am, [0, 1.0 - 0.071, -0.5], eye).warn === false, 'AL–LOW within 10 mm of AL–AM, LOW straight below AL: no warning');
+ok(f.warn === true && /WARNING: AL–LOW differs/.test(distText(f)), 'AL–LOW differing > 10 mm: warning text');
+{ const fo = boxFrame(al, am, [0.03, 1.0 - 0.064, -0.5], eye);   // 71 mm from AL, but 30 mm to the side
+  ok(fo.warn && /LOW is 30 mm off the line straight below AL/.test(distText(fo)), 'LOW 30 mm to the side of AL: warning text'); }
+// inside of the box: the rod direction while calibrating (it goes INTO the holes), else away from the head
+{ const fr = boxFrame(al, am, low, eye, null, [0.1, -0.2, -1]), fb = boxFrame(al, am, low, [0, 1.5, -1.5], null, [0.1, -0.2, -1]);
+  const fe = boxFrame(al, am, low, [0, 1.5, -1.5]);
+  ok(fr.inBy === 'rod' && fr.holes.al.n[2] === -1 && boxFrame(al, am, low, eye, null, [0, -0.2, 1]).holes.al.n[2] === 1, 'the rod direction decides the inside');
+  ok(fb.inBy === 'rod' && fb.holes.al.n[2] === -1, 'rod direction wins even with the user behind the box');
+  ok(fe.inBy === 'eye' && fe.holes.al.n[2] === 1, 'no rod hint: away from the user'); }
+// optional holes in box coordinates: LOW-AM (front, inward like AL), TOP + TOP-AM (inward = down)
+{ const fx = boxFrame(al, am, low, eye, { lam: [0.071, -0.071, 0], top: [0, 0.05, 0.05], tam: [0.071, 0.05, 0.05], extraNotAHole: [1, 1, 1] });
+  ok(fx.holes.lam && fx.holes.lam.n === fx.holes.al.n && fx.holes.top.n[1] === -1 && fx.holes.tam.n[1] === -1 && !fx.holes.extraNotAHole, 'LOW-AM inward like AL; TOP, TOP-AM inward = down');
+  ok(fx.pairs.map(q => q.name).join() === 'AL–LOW,AM–LOW-AM,TOP–TOP-AM', 'pairs checked: AL–LOW, AM–LOW-AM, TOP–TOP-AM'); }
 
 // fulcrum: handle 30 cm in front of the hole, rod 40 cm long -> depth 10 cm along the line handle->hole
 const H = [0.01, 1.05, -0.2], hole = al, L = 0.4, r = fulcrum(H, L, hole);
@@ -107,11 +111,11 @@ ok(res && !res.ok, 'moving hand: not ok');
 // ---------- step 2: knee placement ----------
 {
   const tib = JSON.parse(fs.readFileSync(new URL('../models/knee/manifest.json', import.meta.url), 'utf8')).tibia;   // Kn33-box knee
-  // box seen from the front: user at z=+1 looking toward -z; AL left, AM right (x = AL->AM = +x), 48 mm apart, TOP 48 mm from AL
-  const al = [0, 1, 0], am = [0.048, 1, 0], top = [0.0, 1.1, -0.048];
-  const fb = boxFrame(al, am, top, [0.02, 1.3, 1.0]);
+  // box seen from the front: user at z=+1 looking toward -z; AL left, AM right (x = AL->AM = +x), 48 mm apart, LOW 48 mm below AL
+  const al = [0, 1, 0], am = [0.048, 1, 0], low = [0, 1 - 0.048, 0];
+  const fb = boxFrame(al, am, low, [0.02, 1.3, 1.0]);
   const p = kneePlacement(fb, tib);
-  ok(p && p.handedOK && !p.warn, 'knee placed (right knee, AL left of AM seen from the front)');
+  ok(p && !p.swap && !p.warn, 'knee placed (right knee, AL left of AM seen from the front)');
   // rotation is a proper rotation
   const R = p.R, det = R[0] * (R[4] * R[8] - R[5] * R[7]) - R[1] * (R[3] * R[8] - R[5] * R[6]) + R[2] * (R[3] * R[7] - R[4] * R[6]);
   ok(near(det, 1, 1e-6), 'rotation matrix has det +1');
@@ -124,13 +128,29 @@ ok(res && !res.ok, 'moving hand: not ok');
   ok(near(ant[2], 1, 1e-6), 'front of the knee points toward the user (+z here)');
   ok(near(med[0], 1, 1e-6), 'medial direction = AL->AM');
   // v4.0: the AL portal sits exactly on its hole (the scope's hole); the whole spacing difference shows at AM; > 10 mm: warning
-  const f55 = boxFrame(al, [0.055, 1, 0], top, [0.02, 1.3, 1.0]), p55 = kneePlacement(f55, tib);
+  const f55 = boxFrame(al, [0.055, 1, 0], low, [0.02, 1.3, 1.0]), p55 = kneePlacement(f55, tib);
   ok(near(p55.errMM.al, 0, 1e-6) && near(p55.errMM.am, 7, 0.2) && !p55.warn, '55 mm box spacing: AL exact, AM 7 mm, no warning');
-  const f80 = boxFrame(al, [0.08, 1, 0], top, [0.02, 1.3, 1.0]), p80 = kneePlacement(f80, tib);
+  const f80 = boxFrame(al, [0.08, 1, 0], low, [0.02, 1.3, 1.0]), p80 = kneePlacement(f80, tib);
   ok(near(p80.errMM.al, 0, 1e-6) && near(p80.errMM.am, 32, 0.2) && p80.warn && /Cut a new AM hole 48 mm from AL/.test(p80.text), '80 mm box spacing: AL exact, AM 32 mm, warning + how far apart to cut');
-  // AL and AM swapped (AM on the left): wrong sides for a right knee
-  const fs_ = boxFrame([0.048, 1, 0], [0, 1, 0], top, [0.02, 1.3, 1.0]);
-  ok(!kneePlacement(fs_, tib).handedOK && /wrong sides/.test(kneePlacement(fs_, tib).text), 'AL/AM swapped: handedness warning');
+  // v4.4: holes named the other way (AL on the right): a right knee then uses them mirrored (AL portal on AM), no warning
+  const fs_ = boxFrame([0.048, 1, 0], [0, 1, 0], [0.048, 1 - 0.048, 0], [0.02, 1.3, 1.0]), ps = kneePlacement(fs_, tib);
+  ok(ps.swap && !ps.warn && ps.ids.al === 'am' && near(ps.errMM.am, 0, 1) && /AL portal exactly on the AM hole/.test(ps.text), 'AL/AM named the other way: right knee uses AM for its AL portal');
+  // v4.4 one box for both knees: left knee in the same (right-named) box = AL portal on AM, AM portal on AL, det −1
+  const pl = kneePlacement(fb, tib, PORTAL_DEFAULT_MM, 'front', { side: 'left' }), Rl = pl.R;
+  const detl = Rl[0] * (Rl[4] * Rl[8] - Rl[5] * Rl[7]) - Rl[1] * (Rl[3] * Rl[8] - Rl[5] * Rl[6]) + Rl[2] * (Rl[3] * Rl[7] - Rl[4] * Rl[6]);
+  ok(swapOf(fb, 'left') && !swapOf(fb, 'right') && pl.swap && !pl.warn && pl.ids.al === 'am' && pl.ids.am === 'al' && near(detl, -1, 1e-6) && pl.errMM.am < 1,
+    `left knee in the same box: AL portal on AM, AM portal on AL (${pl.errMM.am.toFixed(1)} mm), mirrored`);
+  ok(/holes named for a right knee/.test(pl.text), 'left knee text says the holes are named for a right knee');
+  // figure-of-4 sites: right knee LOW + AL; left knee LOW-AM + AM (only when LOW-AM is cut, straight below AM)
+  const fl = boxFrame(al, am, low, [0.02, 1.3, 1.0], { lam: [0.048, -0.048, 0] });
+  ok(siteFor('fig4', fb, 0.048, false) === 'low' && siteFor('fig4', fb, 0.048, true) === 'front' && siteFor('fig4', fl, 0.048, true) === 'low', 'figure-of-4 site: LOW for the right knee; LOW-AM (when cut) for the left');
+  ok(siteFor('ext', fl, 0.048) === 'front' && siteFor('ext', boxFrame(al, am, low, null, { top: [0, 0.05, -0.05], tam: [0.048, 0.05, -0.05] }), 0.048) === 'top', 'extension: TOP + TOP-AM only when both are cut');
+  const f4r = kneePlacement(fl, tib, PORTAL_DEFAULT_MM, 'low', { turn: 1 }), f4l = kneePlacement(fl, tib, PORTAL_DEFAULT_MM, 'low', { side: 'left', turn: 1 });
+  const medUp = q => [0, 3, 6].map(r => q.R[r] * tib.e2[0] + q.R[r + 1] * tib.e2[1] + q.R[r + 2] * tib.e2[2])[1];
+  ok(f4r.ids.al === 'low' && f4r.ids.am === 'al' && f4r.errMM.al < 1e-6 && f4r.errMM.am < 1 && medUp(f4r) > 0.99, `right figure-of-4: AL portal in LOW, AM portal on AL (${f4r.errMM.am.toFixed(1)} mm), medial up`);
+  ok(f4l.ids.al === 'lam' && f4l.ids.am === 'am' && f4l.errMM.al < 1e-6 && f4l.errMM.am < 1 && medUp(f4l) > 0.99, `left figure-of-4: AL portal in LOW-AM, AM portal on AM (${f4l.errMM.am.toFixed(1)} mm), medial up`);
+  const f4n = kneePlacement(fb, tib, PORTAL_DEFAULT_MM, 'front', { side: 'left', turn: 1 });
+  ok(f4n.turned && f4n.warn && /No LOW-AM hole 48 mm straight below AM/.test(f4n.text), 'left figure-of-4 without LOW-AM: turned on AM, hint to cut LOW-AM');
   ok(kneePlacement(null, tib) === null && kneePlacement(fb, null) === null, 'no frame / no atlas: null');
   // default portals sit outside the bones and menisci of the atlas SDF (clear entry)
 }
@@ -140,4 +160,10 @@ const d = defaults();
 ok(d.box.portals.al.length === 3 && d.box.portals.am[0] === 24, 'settings.box.portals default');
 ok(d.box.method === 'swing', 'settings.box.method default: swing');
 ok(d.box.on === true && d.box.cal.has === false && d.box.cal.al.length === 3, 'settings.box default off');
+// v4.4: an older calibration (TOP hole, no LOW) is cleared on load; a new one (lowCal) is kept
+{ const old = defaults(); old.box.cal.has = true; old.box.cal.extra.tamHas = true; delete old.box.cal.lowCal; delete old.box.cal.low;
+  const nw = defaults(); nw.box.cal.has = true; nw.box.cal.lowCal = true; nw.box.cal.extra.lamHas = true;
+  const S = await import('../js/settings.js'), got = [];
+  for (const o of [old, nw]) { globalThis.localStorage = { getItem: () => JSON.stringify(o), setItem() {} }; S.load(); got.push(JSON.parse(JSON.stringify(S.settings.box.cal))); }
+  ok(!got[0].has && !got[0].extra.tamHas && got[1].has && got[1].extra.lamHas, 'old TOP calibration cleared on load (calibrate again); a v4.4 one kept'); }
 console.log(fails ? `\n${fails} FAILED` : '\nall passed'); process.exit(fails ? 1 : 0);

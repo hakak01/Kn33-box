@@ -98,7 +98,7 @@ ok(off < 0.6, `man size, 90°: portals = s × the true ones (within ${off.toFixe
 
 // ---- 5. in a box with AL–AM 45 mm (AM 3 mm lower, as the portals): both portals on their holes at 90°, and the patella,
 // tendon and tibia TOUCH the front wall (depth behind the wall plane, mm; − = a little through it, as under the skin)
-const tib = k1.man.tibia, eye = [0, 1.3, 1], fr = boxFrame([-0.0225, 1, 0], [0.0225, 0.997, 0], [0, 1.08, -0.06], eye);
+const tib = k1.man.tibia, eye = [0, 1.3, 1], fr = boxFrame([-0.0225, 1, 0], [0.0225, 0.997, 0], [-0.0225, 0.955, 0], eye);
 const P90 = q[90], pl = kneePlacement(fr, tib, P90.now, 'front', { flexDeg: 90 });
 ok(pl.errMM.al < 1e-6 && pl.errMM.am < 3 && !pl.warn, `box AL–AM 45 mm, 90°: AL portal exactly on AL, AM ${f1(pl.errMM.am)} mm from AM (no warning)`);
 const ap = v => [0, 1, 2].map(r => pl.R[3 * r] * v[0] + pl.R[3 * r + 1] * v[1] + pl.R[3 * r + 2] * v[2] + pl.t[r]);

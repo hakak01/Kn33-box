@@ -68,15 +68,19 @@ const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++
     await page.evaluate(([b, h]) => __dev.controllers[h].updateButtonValue(b, 1), [btn, hand]); await sleep(150);
     await page.evaluate(([b, h]) => __dev.controllers[h].updateButtonValue(b, 0), [btn, hand]); await sleep(150);
   };
-  /** Touch-calibrate all 5 holes (AL, AM, TOP, LOW, TOP-AM). User at z = 0 looking to -z: front wall at z = -0.5. */
+  /** v4.4: touch-calibrate all 6 holes: "Calibrate box" = AL, AM, LOW, LOW-AM; then "Add TOP+TOP-AM" = TOP, TOP-AM.
+   *  User at z = 0 looking to -z: front wall at z = -0.5. */
+  const touch = async p => { await pose(p, [0, -0.2, -1]); await sleep(900); await press('trigger'); await sleep(1500); };
   const calibrate = async pts => {
     await page.evaluate(() => { __app.menu.setTab('box'); __app.settings.box.method = 'touch'; __app.box.startCalibrate(); });
-    for (const p of pts) { await pose(p, [0, -0.2, -1]); await sleep(900); await press('trigger'); await sleep(1500); }
-    return page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && __app.box.frame.holes.low && __app.box.frame.holes.tam));
+    for (const p of pts.slice(0, 4)) await touch(p);
+    await page.evaluate(() => __app.box.setHole('top'));
+    for (const p of pts.slice(4)) await touch(p);
+    return page.evaluate(() => !!(__app.box.frame && __app.box.step === 'idle' && ['low', 'lam', 'top', 'tam'].every(id => __app.box.frame.holes[id])));
   };
   const sp = await page.evaluate(() => __app.knee.man.numbers.alAmMM * __app.knee.man.scale / 1000);   // v4.2: at the knee size   // holes spaced like the knee portals
-  const boxR = [[-sp / 2, 1.2, -0.5], [sp / 2, 1.2, -0.5], [-sp / 2, 1.3, -0.56], [-sp / 2, 1.2 - sp, -0.5], [sp / 2, 1.3, -0.56]];
-  ok(await calibrate(boxR), 'box calibrated with all 5 holes (AL, AM, TOP, LOW, TOP-AM)');
+  const boxR = [[-sp / 2, 1.2, -0.5], [sp / 2, 1.2, -0.5], [-sp / 2, 1.2 - sp, -0.5], [sp / 2, 1.2 - sp, -0.5], [-sp / 2, 1.3, -0.56], [sp / 2, 1.3, -0.56]];
+  ok(await calibrate(boxR), 'box calibrated with all 6 holes (AL, AM, LOW, LOW-AM; TOP, TOP-AM)');
   await page.waitForFunction(() => __app.kneePose.model && !__app.kneePose.moving(), null, { timeout: 10000 });
 
   // ---- 1. soft tissue: loaded, scope picture only
