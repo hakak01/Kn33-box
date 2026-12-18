@@ -34,7 +34,7 @@ import { Tour } from './tour.js';
 import { swapHands } from './hands.js';
 import { KS, SIZES, sizeText, sizeWord } from './kneescale.js';
 
-export const APP_VERSION = '4.5';
+export const APP_VERSION = '4.6';
 const $ = id => document.getElementById(id);
 const status = t => { $('status').textContent = t; };
 S.load();

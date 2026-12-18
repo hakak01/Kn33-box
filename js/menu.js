@@ -104,8 +104,9 @@ export function createMenu(a) {
   const scopePage = [
     T(20, 84, 560, 40, 'Scope + contact stop', { size: 30, weight: 700, color: '#ffffff' }),
     T(20, 126, 560, 56, 'Right thumbstick left / right = turn the light post. Left grip with the laser on the monitor = move it.', { size: 20, wrap: true, color: '#8fb0b8' }),
-    B(20, 186, 275, 52, () => `Scope view: ${onOff(sc().on)}`, set(() => { sc().on = !sc().on; })),
-    B(305, 186, 275, 52, () => `Lens ${sc().lensDeg}°`, set(() => { sc().lensDeg = next([30, 70, 0], sc().lensDeg); })),
+    B(20, 186, 180, 52, () => `Scope view: ${onOff(sc().on)}`, set(() => { sc().on = !sc().on; }), { size: 19 }),
+    B(210, 186, 180, 52, () => `Lens ${sc().lensDeg}°`, set(() => { sc().lensDeg = next([30, 70, 0], sc().lensDeg); })),
+    B(400, 186, 180, 52, () => `Look: ${sc().look === 'simple' ? 'simple' : 'real'}`, () => { sc().look = sc().look === 'simple' ? 'real' : 'simple'; S.changed(); }),   // v4.6
     B(20, 246, 275, 52, () => `Post ${postClock(sc().postDeg)} (reset)`, set(() => { sc().postDeg = 0; })),
     B(305, 246, 275, 52, () => `Lens looks ${sc().lensAway ? 'AWAY from' : 'TOWARD'} post`, set(() => { sc().lensAway = !sc().lensAway; }), { size: 19 }),
     B(20, 306, 180, 52, () => `View ${sc().fovDeg}°`, set(() => { sc().fovDeg = next([85, 100, 115], sc().fovDeg); })),

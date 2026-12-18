@@ -58,6 +58,7 @@ export function defaults() {
       lensDeg: 30,                    // lens angle (0, 30 or 70)
       lensAway: true,                 // true: the lens looks away from the light post (post up = looking down)
       postDeg: 0,                     // light post, clockwise seen from behind the scope, 0 = up (12 o'clock)
+      look: 'real',                   // v4.6 scope in the room: 'real' (camera head + steel scope) | 'simple' (cyan rod)
       fovDeg: 100,                    // lens field of view (whole circle)
       lightPct: 100,                  // tip light brightness (with auto-exposure: the picture brightness it aims for)
       // Phase 1 stop rule (js/sdf.js): the lens stays 0.5 mm outside bone; the view stays inside the joint

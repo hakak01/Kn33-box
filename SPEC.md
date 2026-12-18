@@ -171,8 +171,15 @@ patellofemoral gap):
   them; all tour STOPS / DRILL targets still seen.
 - Tests: box (wallFix, legFrame, portal read in the plateau frame), size (shaft, lift, portals, scope clearance),
   v45.test.cjs (new); phase1–3, v4, v43: "Calibrate box" A skips the wall.
-Next: headset test of v4.5 (PROGRESS.md list); probe calibration, drill, tour on the headset. Maybe: femur ~6° lateral
-at 90° (its valgus + rotation).
+v4.6 BUILT: scope LOOK (js/scopemodel.js, drawing only; rod line, contact, scope view unchanged). Generic camera head
+(no brand) in the hand (rod.aim frame: body centre on the grip point's projection on the rod line, buttons up = grip +Y):
+black body + blue 4-way pad + strain relief + cable stub, faceted coupler ring + screw; turning with the light post
+(settings.scope.postDeg, as scope.js setLens): eyepiece, steel light post, steel sheath hub (ends HUB_END_M 94 mm in front
+of the grip), inflow stopcock 180° from the post with a blue lever. Steel shaft + tip (yellow tip only when not
+calibrated; red when tracking lost). Faint x-ray copy and the box guide line start at the hub (not over the camera head).
+Scope page "Look: real / simple" (settings.scope.look; simple = old cyan rod).
+Next: headset test of v4.5 + v4.6 (PROGRESS.md list); probe calibration, drill, tour on the headset. Maybe: femur ~6°
+lateral at 90° (its valgus + rotation).
 ### Later — meniscal tears, ACL cases
 
 ## Box mode reference (from Kn33-arthos SPEC "Box mode", unchanged)

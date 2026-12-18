@@ -1,6 +1,26 @@
 # PROGRESS (short; older notes go to docs/archive.md)
 
-## v4.5 (8 Dec 2026): knee flat on the front wall; fluid gap; lower portals in extension
+## v4.6 (18 Dec 2026): the scope looks like a real arthroscope
+Works (Node tests + headless Quest emulator v43, v45, v4, phase2: all pass; not yet on the headset). From your 3 pictures:
+- In the room the scope is now drawn as a real arthroscope in your hand: black camera head with a blue 4-way button
+  pad (no brand or logo), cable tail, black coupler ring with a screw, the scope's steel light post, a steel sheath hub
+  with the blue inflow stopcock, a steel shaft. The camera head sits around the controller handle (buttons up).
+- The light post and the sheath (with the stopcock) turn when you turn the light post with the right thumbstick; the
+  camera head stays still, as in real life.
+- Drawing only: tracking, the box holes, the contact stop and the arthroscope picture are unchanged.
+- Scope page: new button "Look: real / simple" (simple = the old see-through cyan rod).
+- The faint "see-through" copy of the shaft and the box guide line now start at the sheath hub (not over the camera head).
+- Note: the camera head is solid, so it hides your real hand and the controller under it in passthrough.
+
+Next: headset test of v4.5 + v4.6, then fixes. Still untested on the headset: probe calibration, drill, tour. Open
+question: at 90° the femur enters the box ~6° lateral (its own valgus + rotation); can be straightened if wanted.
+
+Try on the headset (v4.6):
+1. Enter MR: the scope in your right hand should look like an arthroscope (camera head in the hand).
+2. Turn the right thumbstick left / right: the light post and the blue stopcock turn round the shaft.
+3. Scope page: "Look" switches real / simple.
+
+## v4.5 (8 Dec 2026, older): knee flat on the front wall; fluid gap; lower portals in extension
 Works (Node tests + headless Quest emulator, all pass; not yet on the headset). From your 4 headset photos:
 - Knee turned outward (photos 1-2): the box was turned up to ~10° because a hole touch a few mm too deep turns the
   wall. New: after LOW, touch the OUTSIDE of the front wall twice (WALL 1 left of AL, WALL 2 right of AM). The box turns
@@ -23,16 +43,3 @@ Try on the headset:
 2. Box page line should say "wall touched (X°)".
 3. Pos page: 90° and figure-of-4: patella and front of the tibia flat on the front wall, shaft parallel to it.
 4. Pos page: Extension: gap between patella and femur; portals lower. Try "PF gap" 0-12 mm.
-
-## v4.4 (8 Dec 2026, older): box calibrated on AL, AM, LOW; LOW-AM for the left knee; patella fix
-Works (Node tests + headless Quest emulator, all pass; not yet on the headset):
-- Calibrate box = AL, AM, LOW (LOW = straight below AL, 45 mm). No TOP hole needed. The inside of the box comes from the
-  direction the scope goes in. Then LOW-AM (straight below AM): optional, A = skip.
-- One box for both knees. Holes are named for a RIGHT knee. LEFT knee: AL portal in the AM hole, AM portal in the AL hole;
-  figure-of-4 (medial side up) on LOW-AM (AL portal) + AM. Right knee figure-of-4: LOW + AL. No re-calibration when you
-  change the knee side.
-- TOP + TOP-AM still work for extension / valgus from above, but are optional (Box page: Add TOP+TOP-AM).
-- Box page: distances in mm (AL–AM, AL–LOW, AM–LOW-AM); warning if LOW / LOW-AM is > 10 mm off the line below AL / AM.
-- Fixed an old bug: now and then the patella settled flipped or pushed through the femur, and the portals moved ~4 cm
-  (knee not on the holes). Now it always finds the right place.
-- An old saved box (with TOP) is cleared: calibrate again.

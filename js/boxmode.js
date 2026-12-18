@@ -19,6 +19,7 @@ import { kneePlacement, boxFrame, distText, HoleLock, Sampler, LineSampler, line
   EXTRA_IDS, siteFor, swapOf, blendPlacement, toBox, dirWords, wallFix,
   toAnchor, fromAnchor, dirToAnchor, dirFromAnchor, STOP, clearance, nearestPart, stopDepth, giveStop, PushTracker, pushPulse } from './boxmath.js';
 import { gradient } from './sdf.js';
+import { HUB_END_M } from './scopemodel.js';
 import { ANIM_S } from './posemath.js';
 
 const RETOUCH_LIMIT_MM = 2;    // target: re-touch of a hole within 2 mm of its saved point
@@ -594,7 +595,9 @@ export class BoxMode {
       const g = this._geo(name);
       mount.updateMatrixWorld(true);
       const H = g.H.clone().applyMatrix4(mount.matrixWorld), d = g.dir.clone().applyQuaternion(mount.quaternion).normalize();
-      const tip = H.clone().addScaledVector(d, g.L), back = H.clone().addScaledVector(d, (c.back || 0) - 0.05);   // v4.3: from the hand
+      // v4.3: from the hand; v4.6 real scope look: from the sheath hub (not drawn over the camera head)
+      const from = name === 'scope' && S.settings.scope.look !== 'simple' ? Math.max(c.back || 0, HUB_END_M) : (c.back || 0) - 0.05;
+      const tip = H.clone().addScaledVector(d, g.L), back = H.clone().addScaledVector(d, from);
       const p = ln.geometry.attributes.position; p.setXYZ(0, back.x, back.y, back.z); p.setXYZ(1, tip.x, tip.y, tip.z); p.needsUpdate = true;
       ln.geometry.computeBoundingSphere();
     }

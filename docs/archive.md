@@ -144,3 +144,16 @@ Try on the headset:
 3. Look at 90°: tendon / patella touch the inside of the front wall; side view: portals just behind the tendon.
 4. Put the rods in the holes and touch bone: the rods must stay on the controllers (faint part inside the knee).
 5. Pos page: Extension, 45°, figure-of-4 still sit right in the box. Then try Drill and Tour.
+
+## v4.4 (8 Dec 2026, older): box calibrated on AL, AM, LOW; LOW-AM for the left knee; patella fix
+Works (Node tests + headless Quest emulator, all pass; not yet on the headset):
+- Calibrate box = AL, AM, LOW (LOW = straight below AL, 45 mm). No TOP hole needed. The inside of the box comes from the
+  direction the scope goes in. Then LOW-AM (straight below AM): optional, A = skip.
+- One box for both knees. Holes are named for a RIGHT knee. LEFT knee: AL portal in the AM hole, AM portal in the AL hole;
+  figure-of-4 (medial side up) on LOW-AM (AL portal) + AM. Right knee figure-of-4: LOW + AL. No re-calibration when you
+  change the knee side.
+- TOP + TOP-AM still work for extension / valgus from above, but are optional (Box page: Add TOP+TOP-AM).
+- Box page: distances in mm (AL–AM, AL–LOW, AM–LOW-AM); warning if LOW / LOW-AM is > 10 mm off the line below AL / AM.
+- Fixed an old bug: now and then the patella settled flipped or pushed through the femur, and the portals moved ~4 cm
+  (knee not on the holes). Now it always finds the right place.
+- An old saved box (with TOP) is cleared: calibrate again.
